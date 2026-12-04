@@ -1,6 +1,77 @@
 import React, { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { ADMIN_HOME_PATH } from "../admin/adminRoutes";
 import { useAuthContext } from "../contexts/AuthContext";
+import { supabase } from "../utils/supabase-client";
+
+/**
+ * Optional navigation state passed into the login page (e.g. after register).
+ */
+interface LoginLocationState {
+  from?: {
+    pathname?: string;
+  };
+  message?: string;
+}
+
+/**
+ * Narrows unknown React Router location state to LoginLocationState.
+ */
+function getLoginLocationState(state: unknown): LoginLocationState {
+  if (typeof state !== "object" || state === null) {
+    return {};
+  }
+
+  let pathname: string | undefined;
+  if ("from" in state) {
+    const fromValue = state.from;
+    if (
+      typeof fromValue === "object" &&
+      fromValue !== null &&
+      "pathname" in fromValue &&
+      typeof fromValue.pathname === "string"
+    ) {
+      pathname = fromValue.pathname;
+    }
+  }
+
+  let message: string | undefined;
+  if ("message" in state && typeof state.message === "string") {
+    message = state.message;
+  }
+
+  return {
+    from: pathname !== undefined ? { pathname } : undefined,
+    message,
+  };
+}
+
+/**
+ * Resolves post-login destination: admins → admin panel, others → intended path.
+ */
+async function resolvePostLoginPath(fallbackPath: string): Promise<string> {
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData.user) {
+    return fallbackPath;
+  }
+
+  const { data: rows, error: detailsError } = await supabase
+    .from("user_details")
+    .select("role")
+    .eq("user_id", authData.user.id)
+    .limit(1);
+
+  if (detailsError || !rows || rows.length === 0) {
+    return fallbackPath;
+  }
+
+  const role = rows[0].role;
+  if (role === "admin") {
+    return ADMIN_HOME_PATH;
+  }
+
+  return fallbackPath;
+}
 
 /**
  * Login Page Component
@@ -13,12 +84,16 @@ const LoginPage: React.FC = () => {
   const [showResendButton, setShowResendButton] = useState(false);
   const [resendLoading, setResendLoading] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
-  
+
   const { signIn, resendConfirmationEmail } = useAuthContext();
   const location = useLocation();
-  
-  const from = location.state?.from?.pathname || "/";
-  const successMessage = location.state?.message as string | undefined;
+  const loginState = getLoginLocationState(location.state);
+
+  const from =
+    typeof loginState.from?.pathname === "string" && loginState.from.pathname.length > 0
+      ? loginState.from.pathname
+      : "/";
+  const successMessage = loginState.message;
 
   const handleResendConfirmation = async () => {
     setResendLoading(true);
@@ -64,10 +139,11 @@ const LoginPage: React.FC = () => {
         }
         setLoading(false);
       } else {
-        // Login successful - use globalThis.location to force a full page reload
-        // This ensures the auth state is properly loaded from localStorage
+        // Login successful — admins go to ops panel; customers keep prior destination
+        const destination = await resolvePostLoginPath(from);
         setLoading(false);
-        globalThis.location.href = from;
+        // Full reload so auth + user_details hydrate cleanly from storage
+        globalThis.location.href = destination;
       }
     } catch (err) {
       console.error("Login error:", err);

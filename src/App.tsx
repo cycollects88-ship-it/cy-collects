@@ -29,12 +29,27 @@ import CategoriesPage from './admin/pages/CategoriesPage';
 import AdminServicesPage from './admin/pages/ServicesPage';
 import UsersPage from './admin/pages/UsersPage';
 import WantToBuyAdminPage from './admin/pages/WantToBuyPage';
+import OrdersPage from './admin/pages/OrdersPage';
+import OrderCreatePage from './admin/pages/OrderCreatePage';
+import OrderDetailPage from './admin/pages/OrderDetailPage';
+import BatchPackingPage from './admin/pages/BatchPackingPage';
+import BatchDropPage from './admin/pages/BatchDropPage';
+import StickerPrintPage from './admin/pages/StickerPrintPage';
+import SellerSettingsPage from './admin/pages/SellerSettingsPage';
+import OrderTrackingPage from './pages/OrderTrackingPage';
+import BatchScannerPage from './pages/BatchScannerPage';
 
 // Main App component with routing
 function AppContent() {
   return (
     <Router>
       <Routes>
+        {/* Public order tracking — no login, no storefront chrome (AGENT-05) */}
+        <Route path="/o/:code" element={<OrderTrackingPage />} />
+
+        {/* Public store scanner — no login; batch-scoped only (AGENT-06) */}
+        <Route path="/batch/:token" element={<BatchScannerPage />} />
+
         {/* Customer-facing routes */}
         <Route path="/" element={
           <Layout>
@@ -68,19 +83,19 @@ function AppContent() {
           </ProtectedRoute>
         } />
 
-        {/* Auth routes - redirect to home if already logged in */}
+        {/* Auth routes — signed-in customers → home; admins → /admin/orders via ProtectedRoute */}
         <Route path="/login" element={
           <ProtectedRoute requireAuth={false} redirectTo="/">
             <LoginPage />
           </ProtectedRoute>
         } />
-        
+
         <Route path="/register" element={
           <ProtectedRoute requireAuth={false} redirectTo="/">
             <RegisterPage />
           </ProtectedRoute>
         } />
-        
+
         <Route path="/reset-password" element={
           <ProtectedRoute requireAuth={false} redirectTo="/">
             <ResetPasswordPage />
@@ -132,6 +147,66 @@ function AppContent() {
           <ProtectedRoute>
             <AdminLayout>
               <WantToBuyAdminPage />
+            </AdminLayout>
+          </ProtectedRoute>
+        } />
+
+        {/* Ops — seller orders (AGENT-02); same admin login */}
+        <Route path="/admin/orders" element={
+          <ProtectedRoute>
+            <AdminLayout>
+              <OrdersPage />
+            </AdminLayout>
+          </ProtectedRoute>
+        } />
+
+        <Route path="/admin/orders/new" element={
+          <ProtectedRoute>
+            <AdminLayout>
+              <OrderCreatePage />
+            </AdminLayout>
+          </ProtectedRoute>
+        } />
+
+        <Route path="/admin/orders/:id" element={
+          <ProtectedRoute>
+            <AdminLayout>
+              <OrderDetailPage />
+            </AdminLayout>
+          </ProtectedRoute>
+        } />
+
+        {/* Ops — packing + stickers (AGENT-03); same admin login */}
+        <Route path="/admin/batches/:batchId/packing" element={
+          <ProtectedRoute>
+            <AdminLayout>
+              <BatchPackingPage />
+            </AdminLayout>
+          </ProtectedRoute>
+        } />
+
+        <Route path="/admin/batches/:batchId/stickers" element={
+          <ProtectedRoute>
+            <AdminLayout>
+              <StickerPrintPage />
+            </AdminLayout>
+          </ProtectedRoute>
+        } />
+
+        {/* Ops — Prepare drop / Share store link (AGENT-04); same admin login */}
+        <Route path="/admin/batches/:batchId/drop" element={
+          <ProtectedRoute>
+            <AdminLayout>
+              <BatchDropPage />
+            </AdminLayout>
+          </ProtectedRoute>
+        } />
+
+        {/* Ops — seller settings + overdue threshold (AGENT-07); same admin login */}
+        <Route path="/admin/settings" element={
+          <ProtectedRoute>
+            <AdminLayout>
+              <SellerSettingsPage />
             </AdminLayout>
           </ProtectedRoute>
         } />

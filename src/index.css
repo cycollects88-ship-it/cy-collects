@@ -2,6 +2,42 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Customer thank-you handwriting write-on (AGENT-08).
+ * Paths use pathLength="1" so dasharray/offset stay unitless 0→1.
+ */
+@keyframes cy-thankyou-write {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.cy-thankyou-stroke {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: cy-thankyou-write 0.55s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.cy-thankyou-stroke--1 { animation-delay: 0.08s; }
+.cy-thankyou-stroke--2 { animation-delay: 0.22s; }
+.cy-thankyou-stroke--3 { animation-delay: 0.36s; }
+.cy-thankyou-stroke--4 { animation-delay: 0.52s; }
+.cy-thankyou-stroke--5 { animation-delay: 0.66s; }
+.cy-thankyou-stroke--6 { animation-delay: 0.8s; }
+.cy-thankyou-stroke--7 { animation-delay: 1.02s; }
+.cy-thankyou-stroke--8 { animation-delay: 1.2s; }
+.cy-thankyou-stroke--9 { animation-delay: 1.36s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cy-thankyou-stroke {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
 /* Custom styles for navigation */
 .scrollbar-hide {
   -ms-overflow-style: none;  /* Internet Explorer 10+ */

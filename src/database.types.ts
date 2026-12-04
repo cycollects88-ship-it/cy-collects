@@ -196,15 +196,308 @@ export type Database = {
         }
         Relationships: []
       }
+      stores: {
+        Row: {
+          id: string
+          name: string
+          store_code: string
+          location: string | null
+          country: string | null
+          active: boolean
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          name: string
+          store_code: string
+          location?: string | null
+          country?: string | null
+          active?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          store_code?: string
+          location?: string | null
+          country?: string | null
+          active?: boolean
+          created_at?: string
+        }
+        Relationships: []
+      }
+      monthly_batches: {
+        Row: {
+          id: string
+          monthly_batch_code: string
+          store_id: string
+          year_month: string
+          scanner_token: string
+          scanner_mode: string
+          closed_at: string | null
+          created_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          monthly_batch_code: string
+          store_id: string
+          year_month: string
+          scanner_token: string
+          scanner_mode?: string
+          closed_at?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          monthly_batch_code?: string
+          store_id?: string
+          year_month?: string
+          scanner_token?: string
+          scanner_mode?: string
+          closed_at?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "monthly_batches_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ops_customers: {
+        Row: {
+          id: string
+          name: string
+          phone: string
+          email: string | null
+          auth_user_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          name: string
+          phone: string
+          email?: string | null
+          auth_user_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          phone?: string
+          email?: string | null
+          auth_user_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      seller_settings: {
+        Row: {
+          id: string
+          overdue_threshold_days: number
+          collect_confirm_mode: Database["public"]["Enums"]["ops_collect_confirm_mode"]
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          id?: string
+          overdue_threshold_days?: number
+          collect_confirm_mode?: Database["public"]["Enums"]["ops_collect_confirm_mode"]
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          id?: string
+          overdue_threshold_days?: number
+          collect_confirm_mode?: Database["public"]["Enums"]["ops_collect_confirm_mode"]
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      ops_orders: {
+        Row: {
+          id: string
+          code: string
+          customer_id: string | null
+          customer_name: string
+          customer_phone: string
+          store_id: string
+          monthly_batch_id: string
+          status: Database["public"]["Enums"]["ops_order_status"]
+          tracking_key: string
+          packing_photo_ref: string | null
+          notes: string | null
+          source: Database["public"]["Enums"]["ops_order_source"]
+          created_by: string | null
+          created_at: string
+          updated_at: string
+          ready_at_drop: string | null
+          store_confirm_at: string | null
+          customer_confirm_at: string | null
+        }
+        Insert: {
+          id?: string
+          code: string
+          customer_id?: string | null
+          customer_name: string
+          customer_phone: string
+          store_id: string
+          monthly_batch_id: string
+          status?: Database["public"]["Enums"]["ops_order_status"]
+          tracking_key: string
+          packing_photo_ref?: string | null
+          notes?: string | null
+          source?: Database["public"]["Enums"]["ops_order_source"]
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+          ready_at_drop?: string | null
+          store_confirm_at?: string | null
+          customer_confirm_at?: string | null
+        }
+        Update: {
+          id?: string
+          code?: string
+          customer_id?: string | null
+          customer_name?: string
+          customer_phone?: string
+          store_id?: string
+          monthly_batch_id?: string
+          status?: Database["public"]["Enums"]["ops_order_status"]
+          tracking_key?: string
+          packing_photo_ref?: string | null
+          notes?: string | null
+          source?: Database["public"]["Enums"]["ops_order_source"]
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+          ready_at_drop?: string | null
+          store_confirm_at?: string | null
+          customer_confirm_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ops_orders_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "ops_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ops_orders_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ops_orders_monthly_batch_id_fkey"
+            columns: ["monthly_batch_id"]
+            isOneToOne: false
+            referencedRelation: "monthly_batches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      status_events: {
+        Row: {
+          id: string
+          order_id: string
+          from_status: Database["public"]["Enums"]["ops_order_status"] | null
+          to_status: Database["public"]["Enums"]["ops_order_status"]
+          actor_type: Database["public"]["Enums"]["ops_status_actor_type"]
+          actor_ref: string | null
+          note: string | null
+          at: string
+        }
+        Insert: {
+          id?: string
+          order_id: string
+          from_status?: Database["public"]["Enums"]["ops_order_status"] | null
+          to_status: Database["public"]["Enums"]["ops_order_status"]
+          actor_type: Database["public"]["Enums"]["ops_status_actor_type"]
+          actor_ref?: string | null
+          note?: string | null
+          at?: string
+        }
+        Update: {
+          id?: string
+          order_id?: string
+          from_status?: Database["public"]["Enums"]["ops_order_status"] | null
+          to_status?: Database["public"]["Enums"]["ops_order_status"]
+          actor_type?: Database["public"]["Enums"]["ops_status_actor_type"]
+          actor_ref?: string | null
+          note?: string | null
+          at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "status_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "ops_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      is_ops_seller: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      get_order_by_tracking_code: {
+        Args: { p_code: string }
+        Returns: Json
+      }
+      record_customer_packing_photo_confirm: {
+        Args: { p_code: string }
+        Returns: Json
+      }
+      get_batch_by_scanner_token: {
+        Args: { p_token: string }
+        Returns: Json
+      }
+      get_batch_order_for_scan: {
+        Args: { p_token: string; p_code: string }
+        Returns: Json
+      }
+      confirm_batch_order_collected: {
+        Args: { p_token: string; p_code: string }
+        Returns: Json
+      }
+      attach_guest_customer_by_phone: {
+        Args: { p_phone: string }
+        Returns: Json
+      }
+      list_linked_customer_orders: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
     }
     Enums: {
-      [_ in never]: never
+      ops_order_status:
+        | "confirmed"
+        | "packing"
+        | "packed"
+        | "ready"
+        | "collected"
+      ops_status_actor_type: "seller" | "batch" | "system" | "customer"
+      ops_collect_confirm_mode: "store_only" | "both_required"
+      ops_order_source: "manual"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -331,6 +624,17 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      ops_order_status: [
+        "confirmed",
+        "packing",
+        "packed",
+        "ready",
+        "collected",
+      ],
+      ops_status_actor_type: ["seller", "batch", "system", "customer"],
+      ops_collect_confirm_mode: ["store_only", "both_required"],
+      ops_order_source: ["manual"],
+    },
   },
 } as const

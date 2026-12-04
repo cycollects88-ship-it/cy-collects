@@ -1,0 +1,63 @@
+/**
+ * Thermal / phone-friendly sticker print stylesheet (AGENT-03).
+ * Screen: preview grid. Print: hide chrome, one sticker per break where possible.
+ */
+
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Syne:wght@700;800&display=swap");
+
+.sticker-print-page {
+  font-family: "Outfit", system-ui, sans-serif;
+}
+
+.sticker-print-sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 1rem;
+}
+
+.order-sticker {
+  min-height: 280px;
+  max-width: 280px;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .sticker-print-root,
+  .sticker-print-root * {
+    visibility: visible;
+  }
+
+  .sticker-print-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+  }
+
+  .sticker-print-toolbar,
+  .sticker-print-no-print {
+    display: none !important;
+  }
+
+  .sticker-print-sheet {
+    display: block;
+  }
+
+  .order-sticker {
+    page-break-inside: avoid;
+    break-inside: avoid;
+    max-width: none;
+    width: 100%;
+    margin: 0 0 12mm 0;
+    border: 1px solid #000;
+  }
+
+  @page {
+    margin: 8mm;
+  }
+}

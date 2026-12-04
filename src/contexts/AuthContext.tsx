@@ -2,11 +2,13 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   useCallback,
 } from "react";
 import { supabase } from "../utils/supabase-client";
 import { User, Session, AuthError } from "@supabase/supabase-js";
+import { attachGuestOrdersByPhone } from "../ops/guestAttach";
 
 /**
  * User metadata type for signup
@@ -57,6 +59,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  /** Avoid re-attaching the same phone on every render for one session user. */
+  const lastAttachKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -101,6 +105,34 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       subscription.unsubscribe();
     };
   }, []);
+
+  /**
+   * Guest→account: when a signed-in user has phone_number metadata, attach
+   * historical guest customers/orders by phone only (idempotent).
+   */
+  useEffect(() => {
+    if (user === null) {
+      lastAttachKeyRef.current = null;
+      return;
+    }
+
+    const phoneRaw = user.user_metadata?.phone_number;
+    if (typeof phoneRaw !== "string" || phoneRaw.trim().length === 0) {
+      return;
+    }
+
+    const attachKey = [user.id, phoneRaw.trim()].join(":");
+    if (lastAttachKeyRef.current === attachKey) {
+      return;
+    }
+    lastAttachKeyRef.current = attachKey;
+
+    void attachGuestOrdersByPhone(supabase, phoneRaw).then((result) => {
+      if (!result.ok && result.error === "phone_owned") {
+        console.warn("Guest phone attach skipped: phone already linked to another account.");
+      }
+    });
+  }, [user]);
 
   const signUp = useCallback(async (email: string, password: string, userDetails?: UserMetadata) => {
     try {

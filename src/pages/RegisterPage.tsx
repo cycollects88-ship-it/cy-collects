@@ -1,37 +1,58 @@
-import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import React, { useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuthContext } from "../contexts/AuthContext";
+import { normalizeMalaysiaPhone } from "../ops/phone";
+import { attachGuestOrdersByPhone, describeGuestAttachError } from "../ops/guestAttach";
+import { supabase } from "../utils/supabase-client";
 
 /**
- * Registration Page Component
+ * Registration page — phone is required so guest→account attach can match by phone only.
  */
 const RegisterPage: React.FC = () => {
+  const [searchParams] = useSearchParams();
+  const fromTracking = searchParams.get("from") === "tracking";
+  const trackingCode = searchParams.get("code");
+
   const [formData, setFormData] = useState({
     email: "",
     password: "",
     confirmPassword: "",
     firstName: "",
     lastName: "",
+    phone: "",
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  
+
   const { signUp } = useAuthContext();
   const navigate = useNavigate();
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const softSignupNote = useMemo(() => {
+    if (!fromTracking) {
+      return null;
+    }
+    if (trackingCode !== null && trackingCode.trim().length > 0) {
+      return [
+        "After you verify and sign in, past guest orders for this phone (including ",
+        trackingCode.trim().toUpperCase(),
+        ") will attach to your account.",
+      ].join("");
+    }
+    return "After you verify and sign in, past guest orders for this phone will attach to your account.";
+  }, [fromTracking, trackingCode]);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
     setFormData({
       ...formData,
       [e.target.name]: e.target.value,
     });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
     setLoading(true);
     setError(null);
 
-    // Validation
     if (formData.password !== formData.confirmPassword) {
       setError("Passwords do not match");
       setLoading(false);
@@ -44,22 +65,49 @@ const RegisterPage: React.FC = () => {
       return;
     }
 
+    const phoneNormalized = normalizeMalaysiaPhone(formData.phone);
+    if (phoneNormalized === null) {
+      setError(describeGuestAttachError("invalid_phone"));
+      setLoading(false);
+      return;
+    }
+
     try {
-      const { error } = await signUp(formData.email, formData.password, {
+      const { error: signUpError } = await signUp(formData.email, formData.password, {
         first_name: formData.firstName,
         last_name: formData.lastName,
+        phone_number: phoneNormalized,
       });
-      
-      if (error) {
-        setError(error.message);
-      } else {
-        // Registration successful, redirect to login
-        navigate("/login", { 
-          state: { message: "Registration successful! Please check your email to verify your account." }
-        });
+
+      if (signUpError) {
+        setError(signUpError.message);
+        setLoading(false);
+        return;
       }
+
+      // If email confirm is off and a session exists, attach immediately (phone only).
+      const { data: sessionData } = await supabase.auth.getSession();
+      const sessionUser = sessionData.session?.user;
+      if (sessionUser !== undefined && sessionUser !== null) {
+        const attachResult = await attachGuestOrdersByPhone(supabase, phoneNormalized);
+        if (!attachResult.ok && attachResult.error === "phone_owned") {
+          setError(describeGuestAttachError("phone_owned"));
+          setLoading(false);
+          return;
+        }
+      }
+
+      const loginMessage = fromTracking
+        ? "Registration successful! Verify your email if asked, then sign in — guest orders for this phone will save to your account."
+        : "Registration successful! Please check your email to verify your account.";
+
+      navigate("/login", {
+        state: { message: loginMessage },
+      });
     } catch (err) {
-      setError("An unexpected error occurred");
+      const message =
+        err instanceof Error ? err.message : "An unexpected error occurred";
+      setError(message);
     } finally {
       setLoading(false);
     }
@@ -81,15 +129,20 @@ const RegisterPage: React.FC = () => {
               sign in to your existing account
             </Link>
           </p>
+          {softSignupNote !== null ? (
+            <p className="mt-3 rounded-md border border-[#D8D4E8] bg-[#F7F6FB] px-3 py-2 text-left text-sm text-[#5f5a86]">
+              {softSignupNote}
+            </p>
+          ) : null}
         </div>
-        
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
-          {error && (
+
+        <form className="mt-8 space-y-6" onSubmit={(e) => { void handleSubmit(e); }}>
+          {error !== null && (
             <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-md">
               {error}
             </div>
           )}
-          
+
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -123,7 +176,27 @@ const RegisterPage: React.FC = () => {
                 />
               </div>
             </div>
-            
+
+            <div>
+              <label htmlFor="phone" className="block text-sm font-medium text-gray-700">
+                Malaysian phone
+              </label>
+              <input
+                id="phone"
+                name="phone"
+                type="tel"
+                autoComplete="tel"
+                required
+                className="mt-1 appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                placeholder="012-3456789"
+                value={formData.phone}
+                onChange={handleChange}
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                Used only to attach past guest orders — match by phone, nothing else.
+              </p>
+            </div>
+
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-gray-700">
                 Email Address
@@ -140,7 +213,7 @@ const RegisterPage: React.FC = () => {
                 onChange={handleChange}
               />
             </div>
-            
+
             <div>
               <label htmlFor="password" className="block text-sm font-medium text-gray-700">
                 Password
@@ -157,7 +230,7 @@ const RegisterPage: React.FC = () => {
                 onChange={handleChange}
               />
             </div>
-            
+
             <div>
               <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700">
                 Confirm Password

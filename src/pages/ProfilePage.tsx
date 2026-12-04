@@ -1,8 +1,17 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import { Link } from "react-router-dom";
 import { useAuthContext } from "../contexts/AuthContext";
 import { useUserDetailsContext } from "../contexts/UserDetailsContext";
 import { supabase } from "../utils/supabase-client";
 import { motion } from "framer-motion";
+import {
+  attachGuestOrdersByPhone,
+  describeGuestAttachError,
+  listLinkedCustomerOrders,
+  type LinkedCustomerOrder,
+} from "../ops/guestAttach";
+import { normalizeMalaysiaPhone, formatPhoneForDisplay } from "../ops/phone";
+import { ORDER_STATUS_CUSTOMER_LABELS } from "../ops/types";
 
 /**
  * Profile Page component
@@ -22,6 +31,24 @@ const ProfilePage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [isChangingPassword, setIsChangingPassword] = useState<boolean>(false);
   const [isUpdatingProfile, setIsUpdatingProfile] = useState<boolean>(false);
+  const [linkedOrders, setLinkedOrders] = useState<LinkedCustomerOrder[]>([]);
+  const [linkedOrdersLoading, setLinkedOrdersLoading] = useState<boolean>(false);
+
+  /**
+   * Loads ops orders attached to this account via phone link.
+   */
+  const refreshLinkedOrders = useCallback(async (): Promise<void> => {
+    setLinkedOrdersLoading(true);
+    try {
+      const orders = await listLinkedCustomerOrders(supabase);
+      setLinkedOrders(orders);
+    } catch (err) {
+      console.error("Failed to load linked orders:", err);
+      setLinkedOrders([]);
+    } finally {
+      setLinkedOrdersLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (user?.email) {
@@ -31,38 +58,54 @@ const ProfilePage: React.FC = () => {
       setDisplayName(user.user_metadata.display_name);
     }
     if (user?.user_metadata?.phone_number) {
-      setPhoneNumber(user.user_metadata.phone_number);
+      const stored = user.user_metadata.phone_number;
+      if (typeof stored === "string") {
+        setPhoneNumber(formatPhoneForDisplay(stored));
+      }
     }
   }, [user]);
+
+  useEffect(() => {
+    if (user === null) {
+      setLinkedOrders([]);
+      return;
+    }
+    void refreshLinkedOrders();
+  }, [user, refreshLinkedOrders]);
 
   /**
    * Handle profile update (display name and phone number)
    */
-  const handleProfileUpdate = async (e: React.FormEvent) => {
+  const handleProfileUpdate = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
     setSuccessMessage("");
     setErrorMessage("");
 
     try {
       setIsUpdatingProfile(true);
-      
-      // Prepare metadata updates object
-      const metadataUpdates: { display_name?: string, phone_number?: string } = {};
-      
-      // Add display name to updates if changed
+
+      const metadataUpdates: { display_name?: string; phone_number?: string } = {};
+
       if (displayName !== user?.user_metadata?.display_name) {
         metadataUpdates.display_name = displayName;
       }
-      
-      // Add phone to metadata if changed (stored in user_metadata to avoid SMS verification requirement)
-      if (phoneNumber !== user?.user_metadata?.phone_number) {
-        metadataUpdates.phone_number = phoneNumber;
+
+      const trimmedPhone = phoneNumber.trim();
+      let normalizedPhone: string | null = null;
+      if (trimmedPhone.length > 0) {
+        normalizedPhone = normalizeMalaysiaPhone(trimmedPhone);
+        if (normalizedPhone === null) {
+          setErrorMessage(describeGuestAttachError("invalid_phone"));
+          return;
+        }
+        if (normalizedPhone !== user?.user_metadata?.phone_number) {
+          metadataUpdates.phone_number = normalizedPhone;
+        }
       }
 
-      // Update user metadata in auth
       if (Object.keys(metadataUpdates).length > 0) {
         const { error } = await supabase.auth.updateUser({
-          data: metadataUpdates
+          data: metadataUpdates,
         });
         if (error) {
           console.error("Error updating profile:", error);
@@ -71,7 +114,21 @@ const ProfilePage: React.FC = () => {
         }
       }
 
-      setSuccessMessage("Profile updated successfully!");
+      if (normalizedPhone !== null) {
+        const attachResult = await attachGuestOrdersByPhone(supabase, normalizedPhone);
+        if (!attachResult.ok) {
+          setErrorMessage(describeGuestAttachError(attachResult.error));
+          return;
+        }
+        await refreshLinkedOrders();
+        setSuccessMessage(
+          attachResult.ordersRelinked > 0
+            ? "Profile updated — guest orders for this phone are now on your account."
+            : "Profile updated successfully."
+        );
+      } else {
+        setSuccessMessage("Profile updated successfully!");
+      }
     } catch (error) {
       setErrorMessage("An error occurred while updating profile");
       console.error("Profile update exception:", error);
@@ -155,7 +212,12 @@ const ProfilePage: React.FC = () => {
             <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
               <h2 className="text-lg font-semibold text-gray-900">Profile Information</h2>
             </div>
-            <form onSubmit={handleProfileUpdate} className="p-6 space-y-6">
+            <form
+              onSubmit={(e) => {
+                void handleProfileUpdate(e);
+              }}
+              className="p-6 space-y-6"
+            >
               {/* Display Name (Editable) */}
               <div>
                 <label htmlFor="displayName" className="block text-sm font-medium text-gray-700 mb-2">
@@ -188,19 +250,22 @@ const ProfilePage: React.FC = () => {
                 </p>
               </div>
 
-              {/* Phone Number (Editable) */}
+              {/* Phone Number (Editable) — guest→account match key */}
               <div>
                 <label htmlFor="phoneNumber" className="block text-sm font-medium text-gray-700 mb-2">
-                  Phone Number
+                  Malaysian phone
                 </label>
                 <input
                   type="tel"
                   id="phoneNumber"
                   value={phoneNumber}
                   onChange={(e) => setPhoneNumber(e.target.value)}
-                  placeholder="Enter your phone number"
+                  placeholder="012-3456789"
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent"
                 />
+                <p className="mt-1 text-sm text-gray-500">
+                  Past guest orders attach to this account by phone only.
+                </p>
               </div>
 
               {/* Role (Read-only) */}
@@ -317,26 +382,55 @@ const ProfilePage: React.FC = () => {
             </div>
           </div>
 
-          {/* Account Stats Card */}
+          {/* Linked ops orders (guest→account by phone) */}
           <div className="mt-6 bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
             <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
-              <h2 className="text-lg font-semibold text-gray-900">Account Statistics</h2>
+              <h2 className="text-lg font-semibold text-gray-900">Saved pickup orders</h2>
+              <p className="mt-1 text-sm text-gray-500">
+                Orders linked to your account phone. Tracking still works without signing in.
+              </p>
             </div>
             <div className="p-6">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className="text-center">
-                  <div className="text-3xl font-bold text-[#7D78A3]">0</div>
-                  <div className="text-sm text-gray-600 mt-1">Total Orders</div>
+              {linkedOrdersLoading ? (
+                <div className="flex justify-center py-8">
+                  <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-[#7D78A3]" />
                 </div>
-                <div className="text-center">
-                  <div className="text-3xl font-bold text-[#7D78A3]">0</div>
-                  <div className="text-sm text-gray-600 mt-1">Want-to-Buy Requests</div>
+              ) : linkedOrders.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-gray-300 px-4 py-8 text-center">
+                  <p className="font-medium text-gray-800">No linked orders yet</p>
+                  <p className="mt-1 text-sm text-gray-500">
+                    Add the Malaysian phone from your guest orders above, then Update Profile.
+                  </p>
                 </div>
-                <div className="text-center">
-                  <div className="text-3xl font-bold text-[#7D78A3]">0</div>
-                  <div className="text-sm text-gray-600 mt-1">Services Used</div>
-                </div>
-              </div>
+              ) : (
+                <ul className="divide-y divide-gray-100">
+                  {linkedOrders.map((order) => (
+                    <li
+                      key={order.orderId}
+                      className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div>
+                        <p className="font-mono text-sm font-semibold text-gray-900">
+                          {order.code}
+                        </p>
+                        <p className="text-sm text-gray-600">
+                          {[
+                            ORDER_STATUS_CUSTOMER_LABELS[order.status],
+                            order.monthlyBatchCode,
+                            order.storeName,
+                          ].join(" · ")}
+                        </p>
+                      </div>
+                      <Link
+                        to={order.trackingUrlPath}
+                        className="text-sm font-medium text-[#7D78A3] hover:underline"
+                      >
+                        Track
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
         </motion.div>
