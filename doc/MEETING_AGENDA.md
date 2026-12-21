@@ -18,45 +18,39 @@
 
 ### Dual confirm (store vs customer)
 
-- [ ] **Keep for now:** Store confirm alone marks the bag **Collected**; customer packing-photo confirm is soft verification only  
+- [x] **Confirmed (2026-12-21):** Store confirm alone marks the bag **Collected**; customer packing-photo confirm is soft verification only  
 - [ ] **Or switch later / now:** Both store **and** customer must confirm before Collected  
 - [ ] Note: plan allows switching to “both required” later without a rewrite — ask CY which he prefers long-term  
 
-### Unpackeds gate — LOCKED with Stanley (FYI for CY)
+### Unpackeds handling on drop — UPDATED per CY (2026-12-21)
 
-Stanley locked: if Mark ready / Share store link includes orders **not packed yet**:
+- [x] **CY decision:** If there are unpacked goods (`confirmed` / `packing`) when marking ready, **automatically move them to the next month's batch** (e.g. `DEC26GAL` → `JAN27GAL`) instead of force-advancing them to Ready.
 
-- Show **warning** (“are you sure? these might not be packed”)  
-- **Go back** (change selection) **or** **Confirm proceed**  
-- On confirm: those unpackeds advance **packing → packed → ready** (each step logged); already-packed orders just **packed → ready**  
+### Ready vs Collected / drop flow
 
-- [ ] CY aware / OK with that behavior (no need to re-pick A vs B unless he objects)
+- [x] **Store link** = scan + confirm → **Collected** (customer pickup at store)  
+- [x] **CY himself** marks bags **Ready** from seller packing/drop UI when he drops  
+- [x] **Before packing:** print-all / print-remaining stickers for the batch — OK  
 
-### Ready vs Collected / drop flow (provisional — confirm if useful)
+### Seed store & customer pickup copy
 
-- [ ] **Store link** = scan + confirm → **Collected** (customer pickup at store)  
-- [ ] **CY himself** marks bags **Ready** from seller packing/drop UI when he drops  
-- [ ] **Before packing:** print-all / print-remaining stickers for the batch — OK?  
+- [x] **Games & Latte, Brunei** (`GAL`) as the only collect point for v1 — OK  
+- [x] **Customer tracking pickup text (2026-12-21):** Show `"At event or [store name] (after event)"` (e.g. `At event or Games & Latte (after event)`).
 
-### Seed store
+### Order ID & batch id style
 
-- [ ] **Games & Latte, Brunei** as the only collect point for v1 — OK?  
-
-### Batch id style
-
-- [ ] Format like **`DEC26TAY`** (month abbrev + year short + store code) — OK with CY?  
-- [ ] Store code **`TAY`** for Games & Latte for now — OK, or prefer something else (e.g. `GAL`)?  
+- [x] **Order IDs (2026-12-21):** Incremental `YYYYMM` + 4-digit sequence, e.g. `2026120001`, `2026120002`, …  
+- [x] **Batch id:** Format like **`DEC26GAL`** (month abbrev + year short + store code)  
 
 ### Tracking domain
 
-- [ ] Production links / stickers / WhatsApp use **`https://www.cycollects.com`** (tracking like `/o/{code}`) — OK?  
+- [x] Production links / stickers / WhatsApp use **`https://www.cycollects.com`** (tracking like `/o/{code}`) — OK  
 
 ---
 
-## Brand / design (later)
+## Brand / design
 
-- [ ] **Logo:** Stanley will ask the agent later to generate options; CY picks  
-- [ ] No need to finalize logo assets in this meeting unless CY already has files  
+- [x] **Logo (2026-12-21):** CY approved the bold uppercase `CY C[ghost]LLECTS` wordmark on deep violet (`public/cy-collects-logo.png`); updated across storefront, admin, tracking, thank-you, stickers, and app icons.
 
 ---
 

@@ -4,6 +4,7 @@
 **Status:** Words-first directions. Stanley feedback recorded; visual follow-up lives in `doc/LOGO_PROPOSALS_V1.md`.  
 **Active branch:** Stanley chose Proposal D (wordmark + ghost), with the ghost replacing the o in "collects". Layout and type variants D2 to D7 are in `doc/LOGO_PROPOSALS_V1.md`.  
 **Version note (Round 5):** The ghost-o D family stays as **Version A**. **Version B** (R1 to R5) is a new reference-inspired family keyed to four logos Stanley attached (dan studio, co/lab., M + sparkle, socialhaus): stacked with integrated stem, tall slash, sparkle monogram, mixed italic serif plus heavy sans, and a slash plus ghost-o hybrid. Details and images are in `doc/LOGO_PROPOSALS_V1.md`, reference copies are in `doc/logo-concepts/refs/`.  
+**Update (Round 8):** The whole R1 track (R1, R1b, R1c, R1d, R1e, R1f, R1g, the shared-C / illustrated-C line) is **DROPPED / abandoned**. R3b and R4b stay SHORTLISTED / propose later. Version A (D2 to D7) is unchanged. See `doc/LOGO_PROPOSALS_V1.md`, Round 8.  
 **Scope:** Concept strategy for Stanley + CY review. Part 4 ranking below is pre-feedback; treat Stanley’s kills/keeps in `LOGO_PROPOSALS_V1.md` as current.  
 **Hard ban:** “Just a C on a purple square / rectangle / circle with sparkles” is not a direction. Letter-only badges without a metaphor fail the memorable + representative jobs below. After Stanley review: also ban delivery / trail / tag / pin metaphors for the primary logo.
 

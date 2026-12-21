@@ -6,7 +6,9 @@
 **Hard ban (unchanged):** Courier / delivery metaphors. Letter-only purple C badges without a story.  
 **Active branch (Round 4):** Proposal D, ghost replaces the o in "collects". See "Proposal D line - Ghost-o family" (D2 to D7). This family is now **Version A**.  
 **Version B (Round 5):** Reference-inspired family R1 to R5, keyed to the four logos Stanley attached. See "Version B - Reference-inspired family" near the end of this file.  
-**Round 6 (Stanley feedback on Version B):** R2 rejected, R5 rejected. R1, R3, R4 revised as R1c/R1d, R3b, R4b. See "Round 6 - Version B revisions" right after the Version B section.
+**Round 6 (Stanley feedback on Version B):** R2 rejected, R5 rejected. R1, R3, R4 revised as R1c/R1d, R3b, R4b. See "Round 6 - Version B revisions" right after the Version B section.  
+**Round 7 (Stanley feedback on Round 6):** **R3b and R4b are SHORTLISTED, propose later (not rejected).** R1 got one more try as a shared illustrated C (R1e, R1f, R1g). See "Round 7" right after Round 6. *(The R1 retry is now abandoned, see Round 8.)*  
+**Round 8 (Stanley decision):** **The whole R1 track is DROPPED / abandoned** (R1, R1b, R1c, R1d, R1e, R1f, R1g). Do not resurrect. R3b and R4b stay SHORTLISTED / propose later. Version A (D2 to D7) is unchanged. See "Round 8" right after Round 7.
 
 ---
 
@@ -145,6 +147,8 @@ A, B, and C remain useful as **companion / accent** explorations (ghost, trainer
 
 ## Version B - Reference-inspired family (Round 5)
 
+> **Update (Round 8):** The **R1 family (R1, R1b, R1c, R1d, R1e, R1f, R1g) is DROPPED / abandoned.** Any R1 text below is kept as history only. R2 and R5 were rejected in Round 6. R3b and R4b remain SHORTLISTED / propose later.
+
 **Status:** New options to sit beside Version A (D2 to D7). Each concept borrows the **layout and type idea** of one logo Stanley attached, rebuilt for CY Collects. AI concept renders, not final art.
 
 **Reference copies (kept for permanence):**
@@ -198,13 +202,15 @@ A, B, and C remain useful as **companion / accent** explorations (ghost, trainer
 2. **R3** as the favicon and app icon tier.
 3. **R5** if Stanley wants the ghost and the slash in one mark.
 4. **R4** for packaging and premium touchpoints.
-5. **R1** only if the dark, stacked look is wanted. Redraw the stem first.
+5. ~~**R1** only if the dark, stacked look is wanted. Redraw the stem first.~~ **DROPPED in Round 8.**
 
 ---
 
 ## Round 6 - Version B revisions (Stanley feedback)
 
 **Status:** Version A (D2 to D7, ghost-o family) is **kept as-is**. Version B is narrowed: R2 and R5 are out, R1, R3, R4 each get a revision. The Round 5 table and renders above are left in place as history; the verdicts below supersede the Round 5 "Suggested picks" list.
+
+> **Update (Round 8):** R1, R1b, R1c, and R1d below are all **DROPPED / abandoned**. Only R3b and R4b from this round remain alive (SHORTLISTED / propose later).
 
 ### Verdicts on the Round 5 concepts
 
@@ -246,14 +252,100 @@ A, B, and C remain useful as **companion / accent** explorations (ghost, trainer
 
 1. **R4b** as the main wordmark candidate (reads cleanest and brings back the Version A ghost as the o).
 2. **R3b** as the monogram and avatar tier.
-3. **R1c or R1d** as the dark-mode and social banner tier, after settling the doubled-c issue above.
+3. ~~**R1c or R1d** as the dark-mode and social banner tier, after settling the doubled-c issue above.~~ **DROPPED in Round 8.**
 4. Version A (D2 or D3) remains the fallback lead if Version B does not land.
 
 **Next step (not started):** Soften the ghost face (brows, spikes) across R1c, R3b, R4b for IP comfort, and decide the C treatment for R1c and R1d. No app implementation.
 
 ---
 
+## Round 7 - Shortlist and shared-C experiment (Stanley feedback)
+
+> **Update (Round 8):** The R1 retry in this round (R1e, R1f, R1g) and the earlier R1c and R1d are all **DROPPED / abandoned**. The shortlist below for R3b and R4b still stands. The R1 material is kept as history only.
+
+**Status:** Round 6 verdicts are updated below. R3b and R4b are parked on a shortlist for a later proposal. R1 got a corrected-intent retry (later abandoned in Round 8).
+
+### Shortlisted / propose later
+
+These are **not rejected**. Stanley wants to try or propose them later. Do not regenerate or alter them unless asked.
+
+| ID | Status | Role if proposed | Image |
+| --- | --- | --- | --- |
+| R3b | **SHORTLISTED / PROPOSE LATER** | Monogram and avatar tier. Fused CY ribbon on cream with the Version A style ghost at the lower right of the Y. | `doc/logo-concepts/proposal-R3b-monogram-ghost.jpg` |
+| R4b | **SHORTLISTED / PROPOSE LATER** | Main wordmark candidate. Italic serif "cy", heavy sans "collects", ghost as the o, editorial meta lines. | `doc/logo-concepts/proposal-R4b-mixed-type-ghost.jpg` |
+
+Caveats carried over from the Round 6 honest read (soften the face and ear spikes, check the 16px favicon, meta lines are placeholders) still apply before either is proposed.
+
+### Why R1c and R1d did not work
+
+R1c and R1d are **earlier attempts that doubled the C**. The illustrated ghost-C sat next to a typed "cy", so the lockup read "C cy collects" (or "ccy collects"). Stanley's corrected intent: the illustrated C must **be** the c of both words, not an extra letter beside them. Both files stay on disk as history.
+
+### Corrected intent for the shared-C experiment
+
+- Both words start with C: **cy** and **collects**.
+- One illustrated C replaces **both** C letters. The top line is the C plus a typed "y". The bottom line is the C plus a typed "ollects".
+- Stacked, flush left, tight leading, dark ground with white type (dan studio reference). The hero is the shared C.
+- **No ghost forced into the C.** The ghost is optional and absent in all three variants. Collector and hobby energy comes from the letter drawing itself.
+
+### Variants
+
+| ID | C treatment | Layout | Image |
+| --- | --- | --- | --- |
+| R1e | **Card-corner C.** One tall, chunky purple block C with clipped trading-card corners, a thin lighter edge line, and a small white foil sparkle in the top left. | Single C column spanning both lines. "y" on the top line, "ollects" on the bottom line. | `doc/logo-concepts/proposal-R1e-shared-c.jpg` |
+| R1f | **Bold custom display C.** Chunky rounded purple C with a lean and a white four-point spark cut into the opening. | The same C glyph drawn **twice**, one per line, in an aligned left column. "y" and "ollects" follow. | `doc/logo-concepts/proposal-R1f-shared-c-alt.jpg` |
+| R1g | **Abstract collector C.** Three fanned trading cards (deep purple, lavender, white) with scalloped cut-outs on the right edge, meant to add up to a C silhouette. | Single column spanning both lines. "y" top, "ollects" bottom. | `doc/logo-concepts/proposal-R1g-shared-c-alt2.jpg` |
+
+### Does the shared C read as "cy collects"? (honest read)
+
+| ID | Reads as "cy collects"? | Notes |
+| --- | --- | --- |
+| R1e | **Yes, clearest of the three.** | The block C is unmistakably a C and reads as "Cy / Collects". The C is a capital-style glyph, so the lockup is "Cy Collects" in casing, not all lowercase. The shared single C works because it spans both lines and the "o" of "ollects" tucks into its lower opening. Downside: it is a heavy, almost varsity-letter look, and the sparkle sits inside the purple body where it is easy to lose at small sizes. |
+| R1f | **Mostly yes.** | Two stacked C glyphs read as "Cy / Collects" at a glance and keep the lowercase-adjacent rhythm. The C is capital-sized and the sparks sit in the openings, which crowd the "y" and the "o" and make the join slightly messy. The doubled C glyph is deliberate (same glyph twice), but it can look like "CC" in a quick glance down the left edge. |
+| R1g | **No.** | The stacked cards read as a binder spine or a bracket, not a C. The lockup reads "y / ollects". Kept on file as a record. A card-built C would need a much more obvious C curve to work. |
+
+**Recommendation (superseded by Round 8, historical only):** Lead with **R1e** if the shared C goes forward. Use **R1f** as the alt if two instances of the C feel more natural for the stacked pair. Drop **R1g** unless the C silhouette is redrawn. **None of this is active: the whole R1 track is dropped.**
+
+**Caveats:**
+- AI concept renders, not vectors. Letter spacing between the C and the following letters needs a designer pass (R1f especially).
+- Casing: R1e and R1f render a capital C. Decide whether the brand is "cy collects" in all lowercase or accepts a capital C in the lockup.
+- Purple and white on charcoal only. A light-ground version is untested.
+- No app implementation. Docs and images only.
+
+---
+
+## Round 8 - R1 track abandoned (Stanley decision)
+
+**Decision:** Stanley said to forget about R1 (the shared-C / illustrated-C line). The entire R1 track is abandoned. Do not resurrect it, regenerate it, or offer it as a fallback.
+
+### Dropped / abandoned
+
+| ID | Status | Origin |
+| --- | --- | --- |
+| R1 | **DROPPED / ABANDONED** | Round 5, dan studio stacked with stem |
+| R1b | **DROPPED / ABANDONED** | Round 5, plain bar alt |
+| R1c | **DROPPED / ABANDONED** | Round 6, illustrated ghost C |
+| R1d | **DROPPED / ABANDONED** | Round 6, illustrated C alt |
+| R1e | **DROPPED / ABANDONED** | Round 7, shared card-corner C |
+| R1f | **DROPPED / ABANDONED** | Round 7, shared bold display C |
+| R1g | **DROPPED / ABANDONED** | Round 7, shared fanned-cards C |
+
+The R1 image files stay on disk in `doc/logo-concepts/` for history only. Nothing was deleted.
+
+### Still alive
+
+| ID | Status | Notes |
+| --- | --- | --- |
+| R3b | **SHORTLISTED / PROPOSE LATER** | Unchanged from Round 7. Monogram and avatar tier. |
+| R4b | **SHORTLISTED / PROPOSE LATER** | Unchanged from Round 7. Main wordmark candidate. |
+| Version A (D2 to D7) | **Unchanged** | Ghost-o family stays as documented (Round 4 and Round 6). D2 or D3 remain the fallback lead. |
+
+R2 and R5 remain rejected (Round 6). No app implementation.
+
+---
+
 ## Review ask for Stanley + CY (Round 5: Version A vs Version B)
+
+> Historical. R1 is dropped (Round 8), R2 and R5 are rejected (Round 6). Only R3b and R4b remain from Version B.
 
 1. Which **version** leads: Version A (D ghost-o family, Gengar-like energy) or Version B (reference-inspired)?
 2. Within B, rank R1 to R5. Which two would you want redrawn first?
