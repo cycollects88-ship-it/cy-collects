@@ -11,7 +11,6 @@ import {
 import {
   FadeUp,
   SkeletonRow,
-  Skeleton,
   Spinner,
   useMotionPreference,
 } from "../../components/motion";

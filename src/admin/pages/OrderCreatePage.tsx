@@ -460,7 +460,7 @@ const OrderCreatePage: React.FC = () => {
               {photoPreview !== null && (
                 <img
                   src={photoPreview}
-                  alt="Order photo preview"
+                  alt="Selected order preview"
                   className="mt-3 max-h-48 rounded-lg border border-gray-200 object-contain"
                 />
               )}
