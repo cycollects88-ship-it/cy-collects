@@ -4,6 +4,20 @@ import { motion } from "framer-motion";
 import { useWantToBuyContext, WantToBuy } from "../../contexts/WantToBuyContext";
 import { supabaseAdmin } from "../../utils/supabase-client";
 import ConfirmDialog from "../../components/ConfirmDialog";
+import { ButtonMorph, FadeUp, SkeletonRow } from "../../components/motion";
+import type { ButtonMorphState } from "../../components/motion";
+import {
+  ADMIN_LIST_SELECT_CLASS,
+  ADMIN_LIST_TOOLBAR_ACTIONS_CLASS,
+  ADMIN_LIST_TOOLBAR_ROW_CLASS,
+  AdminListSearchField,
+} from "../components/AdminListSearchField";
+import { AdminModalCloseButton } from "../../components/AdminModalCloseButton";
+import {
+  ADMIN_MODAL_HEADER_ROW_CLASS,
+  ADMIN_MODAL_OVERLAY_CLASS,
+  ADMIN_MODAL_PANEL_WIDE_CLASS,
+} from "../../components/adminModalLayout";
 
 /**
  * Extended WantToBuy type with user information
@@ -155,8 +169,10 @@ const WantToBuyPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#7D78A3]"></div>
+      <div className="space-y-3 px-1 py-4">
+        <SkeletonRow />
+        <SkeletonRow />
+        <SkeletonRow />
       </div>
     );
   }
@@ -164,27 +180,18 @@ const WantToBuyPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex-1 max-w-md">
-          <div className="relative">
-            <input
-              type="text"
-              placeholder="Search by card, name, email, or phone..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent"
-            />
-            <svg className="absolute left-3 top-2.5 h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-          </div>
-        </div>
+      <div className={ADMIN_LIST_TOOLBAR_ROW_CLASS}>
+        <AdminListSearchField
+          placeholder="Search by card, name, email, or phone..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
 
-        <div className="flex items-center space-x-4">
+        <div className={ADMIN_LIST_TOOLBAR_ACTIONS_CLASS}>
           <select
             value={doneFilter}
             onChange={(e) => setDoneFilter(e.target.value)}
-            className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent"
+            className={ADMIN_LIST_SELECT_CLASS}
           >
             <option value="all">All Status</option>
             <option value="pending">Pending</option>
@@ -260,18 +267,69 @@ const WantToBuyPage: React.FC = () => {
         transition={{ duration: 0.3, delay: 0.3 }}
         className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden"
       >
-        <div className="px-6 py-4 border-b border-gray-200">
+        <div className="px-4 py-4 md:px-6 border-b border-gray-200">
           <h3 className="text-lg font-medium text-gray-900">
             Card Requests ({filteredRequests.length})
           </h3>
         </div>
 
         {filteredRequests.length === 0 ? (
-          <div className="px-6 py-12 text-center text-gray-500">
-            No card requests found.
+          <div className="px-6 py-12 text-center text-gray-600">
+            <p className="text-lg font-medium text-gray-900">No card requests yet</p>
+            <p className="mt-2 text-sm">Customer want-to-buy submissions will show up here.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <ul className="divide-y divide-gray-200 md:hidden">
+            {filteredRequests.map((request) => (
+              <li key={request.id} className="space-y-3 px-4 py-4">
+                <div className="flex gap-3">
+                  {request.media_url ? (
+                    <img
+                      src={request.media_url}
+                      alt={request.card_name || "Card"}
+                      className="h-16 w-16 shrink-0 rounded-lg object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-xs text-gray-500">
+                      No image
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-gray-900">{request.card_name || "No card name"}</p>
+                    <p className="truncate text-sm text-gray-600">{request.user_display_name || "Unknown"}</p>
+                    <p className="truncate text-xs text-gray-500">{request.user_email}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleUpdateDone(request.id, !request.done)}
+                  className={`cy-press inline-flex min-h-touch w-full items-center justify-center rounded-lg text-sm font-medium ${
+                    request.done ? "bg-green-100 text-green-800" : "bg-yellow-100 text-yellow-800"
+                  }`}
+                >
+                  {request.done ? "Done" : "Pending"}
+                </button>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleEditRequest(request)}
+                    className="cy-press inline-flex min-h-touch flex-1 items-center justify-center rounded-lg border border-gray-300 text-sm font-medium text-[#7D78A3]"
+                  >
+                    View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteRequest(request.id)}
+                    className="cy-press inline-flex min-h-touch flex-1 items-center justify-center rounded-lg border border-red-200 text-sm font-medium text-red-700"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden md:block overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-gray-50">
                 <tr>
@@ -382,6 +440,7 @@ const WantToBuyPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </motion.div>
 
@@ -422,27 +481,37 @@ const RequestModal: React.FC<RequestModalProps> = ({ request, onSave, onClose })
   const [formData, setFormData] = useState({
     done: request.done || false,
   });
+  const [saveState, setSaveState] = useState<ButtonMorphState>("idle");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (saveState !== "idle") {
+      return;
+    }
+    setSaveState("busy");
     onSave(formData);
+    setSaveState("success");
   };
 
   return createPortal(
-    <div className="fixed top-0 left-0 w-screen h-screen bg-black bg-opacity-50 flex items-center justify-center z-[9999] p-4">
+    <div className={ADMIN_MODAL_OVERLAY_CLASS}>
       <motion.div
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.9 }}
-        className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+        className={ADMIN_MODAL_PANEL_WIDE_CLASS}
       >
-        <div className="px-6 py-4 border-b border-gray-200">
-          <h3 className="text-lg font-medium text-gray-900">
-            Request Details - {request.card_name}
-          </h3>
+        <div className="px-4 py-4 md:px-6 border-b border-gray-200">
+          <div className={ADMIN_MODAL_HEADER_ROW_CLASS}>
+            <h3 className="text-lg font-medium text-gray-900 min-w-0 flex-1">
+              Request details - {request.card_name}
+            </h3>
+            <AdminModalCloseButton onClose={onClose} variant="onWhite" />
+          </div>
         </div>
 
-        <div className="p-6">
+        <FadeUp>
+        <div className="p-4 md:p-6">
           {/* Request Information */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
             <div>
@@ -485,30 +554,35 @@ const RequestModal: React.FC<RequestModalProps> = ({ request, onSave, onClose })
                 id="status-select"
                 value={formData.done ? "done" : "pending"}
                 onChange={(e) => setFormData({ ...formData, done: e.target.value === "done" })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent"
+                className="w-full px-3 py-2 text-base md:text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent min-h-touch"
               >
                 <option value="pending">Pending</option>
                 <option value="done">Done</option>
               </select>
             </div>
 
-            <div className="flex justify-end space-x-3 pt-4">
+            <div className="flex flex-col-reverse gap-3 pt-4 sm:flex-row sm:justify-end">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors duration-200"
+                className="cy-press inline-flex min-h-touch items-center justify-center px-4 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors duration-200"
               >
                 Cancel
               </button>
-              <button
+              <ButtonMorph
                 type="submit"
-                className="px-4 py-2 bg-[#7D78A3] text-white rounded-lg hover:bg-[#A29CBB] transition-colors duration-200"
-              >
-                Update Request
-              </button>
+                state={saveState}
+                idleLabel="Update request"
+                busyLabel="Saving"
+                successLabel="Saved"
+                onClick={() => undefined}
+                onSettled={onClose}
+                className="inline-flex min-h-touch items-center justify-center rounded-lg bg-[#7D78A3] px-5 text-sm font-semibold text-white hover:bg-[#A29CBB]"
+              />
             </div>
           </form>
         </div>
+        </FadeUp>
       </motion.div>
     </div>,
     document.body

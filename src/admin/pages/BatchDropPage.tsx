@@ -1,27 +1,55 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { AnimatePresence } from "framer-motion";
 import { useAuthContext } from "../../contexts/AuthContext";
 import { supabase } from "../../utils/supabase-client";
 import {
   BATCH_NOT_FOUND,
   ORDER_STATUS_CUSTOMER_LABELS,
-  StatusTransitionError,
+  buildMonthlyBatchCode,
   computeBatchFulfillmentProgress,
   computePackingProgress,
   copyTextToClipboard,
   fetchBatchShareInfo,
   formatPackedProgressLabel,
+  formatUnpackedRolloverNotice,
+  getNextYearMonth,
   isOrderStatus,
-  needsUnpackedsWarnGate,
-  partitionOrdersForPrepareDrop,
   prepareDropForOrders,
   type BatchShareInfo,
   type DropOrderRow,
   type OrderStatus,
+  type PrepareDropResult,
 } from "../../ops";
+import { computeDropStage } from "../../ops/batchDrop";
+import {
+  ArrivalHighlight,
+  ButtonMorph,
+  FadeUp,
+  SkeletonRow,
+  StickyActionBar,
+} from "../../components/motion";
+import type { ButtonMorphState } from "../../components/motion";
+import { ADMIN_BATCHES_PATH } from "../adminRoutes";
+import { useMediaQuery } from "../components/adminHooks";
+import {
+  ADMIN_DESKTOP_BACK_LINK_CLASS,
+  useAdminChromeBack,
+} from "../components/AdminChromeContext";
+import {
+  OpsProgressHeader,
+  PackingBagCard,
+  buildCascadeDelays,
+  NO_EXIT_CASCADE,
+  type OpsExitCustom,
+} from "../components/ops";
+import { CopyLinkButton, type CopyLinkState } from "../components/ops/CopyLinkButton";
+import { DropShareStoreLinkCard } from "../components/ops/DropShareStoreLinkCard";
+import { DropStageStepper } from "../components/ops/DropStageStepper";
+import { ReadyBeat } from "../components/ops/ReadyBeat";
 
-type DropStep = "main" | "unpackeds_warn";
-type PendingAction = "prepare_drop" | "share_link";
+const SECTION_CLASS =
+  "rounded-xl border border-gray-200 bg-white p-4 shadow-sm";
 
 interface BatchHeader {
   id: string;
@@ -33,19 +61,48 @@ interface BatchHeader {
   stores: { name: string; store_code: string } | null;
 }
 
+/** What the seller just did, shown as a short log under the header. */
+interface DropActivity {
+  /** Increments per action; drives the arrival highlight. */
+  id: number;
+  /** Short log lines, newest action only. */
+  lines: string[];
+  /** True when at least one bag became Ready (shows "Customers can see Ready"). */
+  customersCanSeeReady: boolean;
+  /** Next batch link when unpacked orders rolled over. */
+  nextBatchLink: { id: string; code: string } | null;
+}
+
+/** md breakpoint: below it the primary actions live in the sticky thumb bar. */
+const TABLET_UP_QUERY = "(min-width: 768px)";
+/** How long the copy control shows "Copied" before it returns to idle. */
+const COPIED_RESET_MS = 1500;
+/** Stepper stop labels, in order. */
+const STAGE_STOPS: ReadonlyArray<string> = ["Packing", "Packed", "Ready"];
 /**
- * Seller Prepare drop / Mark ready + Share store link for one monthly batch (AGENT-04).
- * Unpackeds gate: warn → Go back / Confirm → packing→packed→ready as separate StatusEvents.
- * Does not implement /batch/{token} scanner UI (AGENT-06).
+ * Batches whose Mark ready beat already played in this browser session.
+ * Keeps the T3 moment to once per batch. Reloading the page resets it.
+ */
+const READY_BEAT_PLAYED_BATCHES: Set<string> = new Set<string>();
+
+const primaryButtonClass =
+  "inline-flex flex-1 items-center justify-center rounded-lg bg-cy-brand px-4 text-base font-semibold text-white hover:bg-cy-deep disabled:cursor-not-allowed disabled:opacity-50";
+const secondaryButtonClass =
+  "inline-flex items-center justify-center rounded-lg border border-cy-brand bg-white px-4 text-sm font-medium text-cy-deep hover:bg-cy-soft/20 disabled:cursor-not-allowed disabled:opacity-50";
+const chipButtonClass =
+  "cy-press inline-flex min-h-touch items-center rounded-lg bg-gray-100 px-4 text-sm font-medium text-gray-700 hover:bg-gray-200";
+
+/**
+ * Seller Prepare drop / Mark ready + Share store link for one monthly batch.
+ * Packed bags are marked Ready for pickup; any unpacked bags (confirmed / packing)
+ * automatically move to next month's batch.
  */
 const BatchDropPage: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
   const { user } = useAuthContext();
+  const isTabletUp = useMediaQuery(TABLET_UP_QUERY);
+  useAdminChromeBack({ backTo: ADMIN_BATCHES_PATH, backLabel: "Batches" });
 
-  const [step, setStep] = useState<DropStep>("main");
-  const [pendingAction, setPendingAction] = useState<PendingAction | null>(
-    null
-  );
   const [batch, setBatch] = useState<BatchHeader | null>(null);
   const [orders, setOrders] = useState<DropOrderRow[]>([]);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
@@ -55,7 +112,17 @@ const BatchDropPage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [busy, setBusy] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  /** Only used for the "could not copy automatically" fallback that shows the link. */
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
+
+  // Alive layer state
+  const [copyState, setCopyState] = useState<CopyLinkState>("idle");
+  const [copyCount, setCopyCount] = useState<number>(0);
+  const [readyBtn, setReadyBtn] = useState<ButtonMorphState>("idle");
+  const [activity, setActivity] = useState<DropActivity | null>(null);
+  const [beatActive, setBeatActive] = useState<boolean>(false);
+  const [exitCascade, setExitCascade] =
+    useState<OpsExitCustom>(NO_EXIT_CASCADE);
 
   const fulfillment = useMemo(
     () =>
@@ -75,128 +142,162 @@ const BatchDropPage: React.FC = () => {
     [batchId, orders]
   );
 
-  const includedOrders = useMemo(() => {
-    return orders.filter((order) => selectedIds.has(order.id));
-  }, [orders, selectedIds]);
+  const stage = useMemo(() => computeDropStage(fulfillment), [fulfillment]);
 
-  const partition = useMemo(
-    () => partitionOrdersForPrepareDrop(includedOrders),
-    [includedOrders]
+  const packedOrders = useMemo(
+    () => orders.filter((order) => order.status === "packed"),
+    [orders]
   );
 
-  const selectableOrders = useMemo(() => {
-    return orders.filter(
-      (order) => order.status === "packing" || order.status === "packed"
-    );
-  }, [orders]);
+  const unpackedOrders = useMemo(
+    () =>
+      orders.filter(
+        (order) => order.status === "packing" || order.status === "confirmed"
+      ),
+    [orders]
+  );
 
-  const load = useCallback(async () => {
-    if (!batchId || batchId.trim().length === 0) {
-      setErrorMessage("Missing batch id.");
-      setLoading(false);
-      return;
+  const selectedPackedOrders = useMemo(
+    () => packedOrders.filter((order) => selectedIds.has(order.id)),
+    [packedOrders, selectedIds]
+  );
+
+  const nextBatchCode = useMemo(() => {
+    if (!batch || !batch.stores) {
+      return "next month's batch";
     }
-
-    setLoading(true);
-    setErrorMessage(null);
-
-    const { data: batchRow, error: batchError } = await supabase
-      .from("monthly_batches")
-      .select(
-        "id, monthly_batch_code, year_month, store_id, scanner_token, closed_at, stores ( name, store_code )"
-      )
-      .eq("id", batchId)
-      .maybeSingle();
-
-    if (batchError) {
-      setErrorMessage(batchError.message);
-      setBatch(null);
-      setOrders([]);
-      setShareInfo(null);
-      setLoading(false);
-      return;
-    }
-    if (!batchRow) {
-      setErrorMessage("Monthly batch not found.");
-      setBatch(null);
-      setOrders([]);
-      setShareInfo(null);
-      setLoading(false);
-      return;
-    }
-
-    const storesRaw = batchRow.stores;
-    const storesValue: BatchHeader["stores"] =
-      storesRaw !== null &&
-      typeof storesRaw === "object" &&
-      "name" in storesRaw &&
-      "store_code" in storesRaw
-        ? {
-            name: String(storesRaw.name),
-            store_code: String(storesRaw.store_code),
-          }
-        : null;
-
-    setBatch({
-      id: batchRow.id,
-      monthly_batch_code: batchRow.monthly_batch_code,
-      year_month: batchRow.year_month,
-      store_id: batchRow.store_id,
-      scanner_token: batchRow.scanner_token,
-      closed_at: batchRow.closed_at,
-      stores: storesValue,
-    });
-
-    const { data: orderRows, error: orderError } = await supabase
-      .from("ops_orders")
-      .select("id, code, status, customer_name, created_at, monthly_batch_id")
-      .eq("monthly_batch_id", batchId)
-      .order("created_at", { ascending: true });
-
-    if (orderError) {
-      setErrorMessage(orderError.message);
-      setOrders([]);
-      setLoading(false);
-      return;
-    }
-
-    const mapped: DropOrderRow[] = Array.isArray(orderRows)
-      ? orderRows.map((row) => ({
-          id: row.id,
-          code: row.code,
-          status: row.status,
-          customer_name: row.customer_name,
-          created_at: row.created_at,
-          monthly_batch_id: row.monthly_batch_id,
-        }))
-      : [];
-    setOrders(mapped);
-
-    const defaultSelected = new Set(
-      mapped
-        .filter(
-          (order) => order.status === "packing" || order.status === "packed"
-        )
-        .map((order) => order.id)
-    );
-    setSelectedIds(defaultSelected);
-
     try {
-      const share = await fetchBatchShareInfo(supabase, batchId);
-      setShareInfo(share);
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to load share link.";
-      setErrorMessage(message);
-      setShareInfo(null);
+      const nextYm = getNextYearMonth(batch.year_month);
+      return buildMonthlyBatchCode(nextYm, batch.stores.store_code);
+    } catch {
+      return "next month's batch";
     }
+  }, [batch]);
 
-    setLoading(false);
-  }, [batchId]);
+  /**
+   * Loads the batch, its orders and the share link.
+   * `silent` refreshes without the page skeleton so animations and the
+   * Mark ready beat are not torn down by a reload, and keeps the current error.
+   */
+  const load = useCallback(
+    async (options?: { silent?: boolean }): Promise<void> => {
+      const silent = options?.silent === true;
+      if (!batchId || batchId.trim().length === 0) {
+        setErrorMessage("Missing batch id.");
+        setLoading(false);
+        return;
+      }
+
+      if (!silent) {
+        setLoading(true);
+        setErrorMessage(null);
+      }
+
+      const { data: batchRow, error: batchError } = await supabase
+        .from("monthly_batches")
+        .select(
+          "id, monthly_batch_code, year_month, store_id, scanner_token, closed_at, stores ( name, store_code )"
+        )
+        .eq("id", batchId)
+        .maybeSingle();
+
+      if (batchError) {
+        setErrorMessage(batchError.message);
+        setBatch(null);
+        setOrders([]);
+        setShareInfo(null);
+        setLoading(false);
+        return;
+      }
+      if (!batchRow) {
+        setErrorMessage("Monthly batch not found.");
+        setBatch(null);
+        setOrders([]);
+        setShareInfo(null);
+        setLoading(false);
+        return;
+      }
+
+      const storesRaw = batchRow.stores;
+      const storesValue: BatchHeader["stores"] =
+        storesRaw !== null &&
+        typeof storesRaw === "object" &&
+        "name" in storesRaw &&
+        "store_code" in storesRaw
+          ? {
+              name: String(storesRaw.name),
+              store_code: String(storesRaw.store_code),
+            }
+          : null;
+
+      setBatch({
+        id: batchRow.id,
+        monthly_batch_code: batchRow.monthly_batch_code,
+        year_month: batchRow.year_month,
+        store_id: batchRow.store_id,
+        scanner_token: batchRow.scanner_token,
+        closed_at: batchRow.closed_at,
+        stores: storesValue,
+      });
+
+      const { data: orderRows, error: orderError } = await supabase
+        .from("ops_orders")
+        .select("id, code, status, customer_name, created_at, monthly_batch_id")
+        .eq("monthly_batch_id", batchId)
+        .order("created_at", { ascending: true });
+
+      if (orderError) {
+        setErrorMessage(orderError.message);
+        setOrders([]);
+        setLoading(false);
+        return;
+      }
+
+      const mapped: DropOrderRow[] = Array.isArray(orderRows)
+        ? orderRows.map((row) => ({
+            id: row.id,
+            code: row.code,
+            status: row.status,
+            customer_name: row.customer_name,
+            created_at: row.created_at,
+            monthly_batch_id: row.monthly_batch_id,
+          }))
+        : [];
+      setOrders(mapped);
+
+      const defaultSelected = new Set(
+        mapped
+          .filter((order) => order.status === "packed")
+          .map((order) => order.id)
+      );
+      setSelectedIds(defaultSelected);
+
+      try {
+        const share = await fetchBatchShareInfo(supabase, batchId);
+        setShareInfo(share);
+      } catch (err) {
+        console.error("Share link load failed:", err);
+        setErrorMessage("Could not load the store link. Try again.");
+        setShareInfo(null);
+      }
+
+      setLoading(false);
+    },
+    [batchId]
+  );
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // "Copied" returns to idle after about 1.5s (T1).
+  useEffect(() => {
+    if (copyState !== "copied") {
+      return undefined;
+    }
+    const timer = setTimeout(() => setCopyState("idle"), COPIED_RESET_MS);
+    return () => clearTimeout(timer);
+  }, [copyState]);
 
   const statusLabel = (status: string): string => {
     if (isOrderStatus(status)) {
@@ -218,8 +319,8 @@ const BatchDropPage: React.FC = () => {
     });
   };
 
-  const selectAllDroppable = (): void => {
-    setSelectedIds(new Set(selectableOrders.map((order) => order.id)));
+  const selectAllPacked = (): void => {
+    setSelectedIds(new Set(packedOrders.map((order) => order.id)));
   };
 
   const clearSelection = (): void => {
@@ -227,142 +328,169 @@ const BatchDropPage: React.FC = () => {
   };
 
   /**
-   * Runs Prepare drop after optional unpackeds confirm.
+   * Records the outcome of a drop run: the log line, the button state, the
+   * once-per-batch Mark ready beat and any failure message. Call it after the
+   * refresh so the chip and stepper have already moved.
    */
-  const runPrepareDrop = async (unpackedsConfirmed: boolean): Promise<void> => {
-    if (includedOrders.length === 0) {
-      setErrorMessage("Select at least one packing or packed order.");
+  const announceDrop = (result: PrepareDropResult): void => {
+    const rolledCount = result.unpackedsMovedToNextBatch.length;
+    const readyCount = result.packedMarkedReady.length;
+    const failCount = result.failed.length;
+    const totalAffected = rolledCount + readyCount;
+
+    const lines: string[] = [];
+    if (readyCount > 0) {
+      lines.push(
+        [
+          "Marked ",
+          String(readyCount),
+          readyCount === 1 ? " packed bag" : " packed bags",
+          " Ready",
+        ].join("")
+      );
+    }
+    if (rolledCount > 0) {
+      const targetCode = result.nextBatch?.monthlyBatchCode ?? nextBatchCode;
+      lines.push(
+        [
+          "Moved ",
+          String(rolledCount),
+          rolledCount === 1 ? " unpacked bag" : " unpacked bags",
+          " to ",
+          targetCode,
+        ].join("")
+      );
+    }
+    if (lines.length === 0 && failCount === 0) {
+      lines.push("Selected bags were already ready for pickup.");
+    }
+
+    setActivity((previous) => ({
+      id: (previous === null ? 0 : previous.id) + 1,
+      lines,
+      customersCanSeeReady: readyCount > 0,
+      nextBatchLink:
+        rolledCount > 0 && result.nextBatch !== null
+          ? {
+              id: result.nextBatch.id,
+              code: result.nextBatch.monthlyBatchCode,
+            }
+          : null,
+    }));
+
+    if (failCount > 0) {
+      console.error("Prepare drop failures:", result.failed);
+      setErrorMessage(
+        [
+          String(failCount),
+          failCount === 1 ? " bag did not move." : " bags did not move.",
+          " Try again for those.",
+        ].join("")
+      );
+    }
+
+    const clean = totalAffected > 0 && failCount === 0;
+    setReadyBtn(clean ? "success" : "idle");
+
+    // The T3 beat: once per batch, only when packed bags moved cleanly to Ready.
+    if (
+      clean &&
+      readyCount > 0 &&
+      typeof batchId === "string" &&
+      !READY_BEAT_PLAYED_BATCHES.has(batchId)
+    ) {
+      READY_BEAT_PLAYED_BATCHES.add(batchId);
+      setBeatActive(true);
+    }
+  };
+
+  /**
+   * Runs Prepare drop: marks selected packed orders Ready and automatically
+   * moves any unpacked orders in this batch to next month's batch.
+   */
+  const runPrepareDrop = async (): Promise<void> => {
+    const ordersToProcess = [...selectedPackedOrders, ...unpackedOrders];
+    if (ordersToProcess.length === 0) {
+      setErrorMessage("No packed or unpacked orders left to process.");
+      return;
+    }
+    if (unpackedOrders.length > 0 && (!batch || !batch.stores)) {
+      setErrorMessage("Store info missing; cannot roll unpacked orders to next batch.");
       return;
     }
 
     setBusy(true);
+    setReadyBtn("busy");
     setErrorMessage(null);
     setInfoMessage(null);
 
     try {
       const result = await prepareDropForOrders(supabase, {
-        orders: includedOrders,
+        orders: ordersToProcess,
         actorRef: user?.id ?? null,
-        unpackedsConfirmed,
+        nextBatchContext:
+          batch && batch.stores
+            ? {
+                storeId: batch.store_id,
+                storeCode: batch.stores.store_code,
+                currentYearMonth: batch.year_month,
+              }
+            : undefined,
       });
 
-      const advancedCount = result.unpackedsAdvanced.length;
-      const readyCount = result.packedMarkedReady.length;
-      const failCount = result.failed.length;
-
-      const parts: string[] = [];
-      if (advancedCount > 0) {
-        parts.push(
-          [
-            "Force-advanced ",
-            String(advancedCount),
-            " unpackeds (packing→packed→ready)",
-          ].join("")
-        );
-      }
-      if (readyCount > 0) {
-        parts.push(
-          ["Marked ", String(readyCount), " packed → ready"].join("")
-        );
-      }
-      if (failCount > 0) {
-        parts.push([String(failCount), " failed"].join(" "));
-      }
-
-      setInfoMessage(
-        parts.length > 0
-          ? parts.join(". ")
-          : "No status changes — selected orders were already ready or beyond."
-      );
-      setStep("main");
-      setPendingAction(null);
-      await load();
+      setExitCascade(buildCascadeDelays(ordersToProcess.map((o) => o.id)));
+      await load({ silent: true });
+      announceDrop(result);
     } catch (err) {
-      const message =
-        err instanceof StatusTransitionError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : "Prepare drop failed.";
-      setErrorMessage(message);
+      console.error("Prepare drop failed:", err);
+      setErrorMessage("Could not finish prepare drop. Refresh and try again.");
+      setReadyBtn("idle");
     } finally {
       setBusy(false);
     }
   };
 
-  /**
-   * Copies the monthly batch scanner URL.
-   * When unpackeds were confirmed via the warn gate, force-advances them
-   * (and marks included packed → ready) before copy — Q18 locked path.
-   * Without unpackeds, Share only copies (Prepare drop stays a separate action).
-   */
-  const runShareLink = async (unpackedsConfirmed: boolean): Promise<void> => {
+  /** Copies the monthly batch scanner URL only. Never changes order status. */
+  const runShareLink = async (): Promise<void> => {
     setBusy(true);
+    setCopyState("busy");
     setErrorMessage(null);
     setInfoMessage(null);
+    let copiedOk = false;
 
     try {
-      if (unpackedsConfirmed === true) {
-        const droppableIncluded = includedOrders.filter(
-          (order) => order.status === "packing" || order.status === "packed"
-        );
-        if (droppableIncluded.length > 0) {
-          const dropResult = await prepareDropForOrders(supabase, {
-            orders: droppableIncluded,
-            actorRef: user?.id ?? null,
-            unpackedsConfirmed: true,
-          });
-          if (dropResult.failed.length > 0) {
-            setErrorMessage(
-              [
-                "Share aborted — ",
-                String(dropResult.failed.length),
-                " order(s) failed drop advance first.",
-              ].join("")
-            );
-            setBusy(false);
-            return;
-          }
-          await load();
-        }
-      }
-
       const share =
         shareInfo ??
         (batchId ? await fetchBatchShareInfo(supabase, batchId) : null);
 
       if (share === null) {
         setErrorMessage("Share link unavailable for this batch.");
-        setBusy(false);
         return;
       }
 
       setShareInfo(share);
 
       const copied = await copyTextToClipboard(share.scannerUrl);
-      const closedNote = share.isClosed
-        ? " (batch closed — all collected; scanner is dead for new collects)"
-        : "";
-      setInfoMessage(
-        copied
-          ? ["Store link copied: ", share.scannerUrl, closedNote].join("")
-          : [
-              "Could not copy automatically. Store link: ",
-              share.scannerUrl,
-              closedNote,
-            ].join("")
-      );
-      setStep("main");
-      setPendingAction(null);
+      if (copied) {
+        copiedOk = true;
+        setCopyCount((count) => count + 1);
+      } else {
+        const closedNote = share.isClosed
+          ? " (batch closed - link is for reference only)"
+          : "";
+        setInfoMessage(
+          [
+            "Could not copy automatically. Store link: ",
+            share.scannerUrl,
+            closedNote,
+          ].join("")
+        );
+      }
     } catch (err) {
-      const message =
-        err instanceof StatusTransitionError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : "Share store link failed.";
-      setErrorMessage(message);
+      console.error("Share store link failed:", err);
+      setErrorMessage("Could not copy the store link. Try again.");
     } finally {
+      setCopyState(copiedOk ? "copied" : "idle");
       setBusy(false);
     }
   };
@@ -370,56 +498,20 @@ const BatchDropPage: React.FC = () => {
   const requestPrepareDrop = (): void => {
     setInfoMessage(null);
     setErrorMessage(null);
-    if (includedOrders.length === 0) {
-      setErrorMessage("Select at least one packing or packed order.");
-      return;
-    }
-    if (needsUnpackedsWarnGate(partition)) {
-      setPendingAction("prepare_drop");
-      setStep("unpackeds_warn");
-      return;
-    }
-    void runPrepareDrop(false);
+    void runPrepareDrop();
   };
 
   const requestShareLink = (): void => {
-    setInfoMessage(null);
     setErrorMessage(null);
-    // Share warn gate: any unpackeds still in this month’s batch (Q18 / §2.3.6).
-    const batchDroppable = orders.filter(
-      (order) => order.status === "packing" || order.status === "packed"
-    );
-    const sharePartition = partitionOrdersForPrepareDrop(batchDroppable);
-    if (needsUnpackedsWarnGate(sharePartition)) {
-      // Include all unpackeds + packed so Confirm can advance them (locked path).
-      setSelectedIds(new Set(batchDroppable.map((order) => order.id)));
-      setPendingAction("share_link");
-      setStep("unpackeds_warn");
-      return;
-    }
-    void runShareLink(false);
-  };
-
-  const confirmUnpackedsProceed = (): void => {
-    if (pendingAction === "prepare_drop") {
-      void runPrepareDrop(true);
-      return;
-    }
-    if (pendingAction === "share_link") {
-      void runShareLink(true);
-    }
-  };
-
-  const goBackFromWarn = (): void => {
-    setStep("main");
-    setPendingAction(null);
-    setInfoMessage(null);
+    void runShareLink();
   };
 
   if (loading) {
     return (
-      <div className="flex justify-center py-16">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#7D78A3]" />
+      <div className="max-w-4xl space-y-3" aria-busy="true">
+        <SkeletonRow />
+        <SkeletonRow />
+        <SkeletonRow />
       </div>
     );
   }
@@ -427,11 +519,8 @@ const BatchDropPage: React.FC = () => {
   if (batch === null) {
     return (
       <div className="space-y-4">
-        <Link
-          to="/admin/orders"
-          className="text-sm text-[#7D78A3] hover:underline"
-        >
-          ← Orders
+        <Link to={ADMIN_BATCHES_PATH} className={ADMIN_DESKTOP_BACK_LINK_CLASS}>
+          ← Back to batches
         </Link>
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           <p className="font-medium">{errorMessage ?? BATCH_NOT_FOUND.title}</p>
@@ -445,249 +534,296 @@ const BatchDropPage: React.FC = () => {
 
   const storeLabel = batch.stores
     ? [batch.stores.name, " (", batch.stores.store_code, ")"].join("")
-    : "—";
+    : "-";
 
-  if (step === "unpackeds_warn") {
-    return (
-      <div className="space-y-6 max-w-2xl">
-        <div>
-          <p className="text-sm text-gray-500">
-            {batch.year_month} · {batch.monthly_batch_code}
-          </p>
-          <h1 className="text-2xl font-bold text-gray-900 mt-1">
-            Unpackeds still included
-          </h1>
-          <p className="text-sm text-gray-600 mt-2">
-            Are you sure? These orders might not be packed yet. Confirming will
-            mark them packed, then ready for pickup (separate status events).
-          </p>
-        </div>
+  const headerSubtitle = [
+    batch.year_month,
+    batch.stores ? batch.stores.name : "",
+  ]
+    .filter((part) => part.length > 0)
+    .join(" · ");
 
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
-          <p className="text-sm font-semibold text-amber-900">
-            {partition.unpackeds.length} unpackeds
-          </p>
-          <ul className="mt-2 space-y-1">
-            {partition.unpackeds.map((order) => (
-              <li
-                key={order.id}
-                className="text-sm text-amber-900 font-mono"
-              >
-                {order.code}
-                <span className="text-amber-800 font-sans ml-2">
-                  {order.customer_name}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+  const readyTotal = fulfillment.readyCount + fulfillment.collectedCount;
+  const canSubmitDrop =
+    selectedPackedOrders.length > 0 || unpackedOrders.length > 0;
+  const primaryIdleLabel =
+    selectedPackedOrders.length === 0 && unpackedOrders.length > 0
+      ? `Move unpacked to ${nextBatchCode}`
+      : "Mark ready";
 
-        {errorMessage !== null && (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-            {errorMessage}
-          </div>
-        )}
-
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={goBackFromWarn}
-            disabled={busy}
-            className="inline-flex items-center px-4 py-2 rounded-lg border border-gray-300 text-gray-800 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
-          >
-            Go back
-          </button>
-          <button
-            type="button"
-            onClick={confirmUnpackedsProceed}
-            disabled={busy}
-            className="inline-flex items-center px-4 py-2 rounded-lg bg-[#7D78A3] text-white text-sm font-medium hover:bg-[#5f5a86] disabled:opacity-50"
-          >
-            {busy ? "Working…" : "Confirm proceed"}
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const markReadyButton = (
+    <ButtonMorph
+      state={readyBtn}
+      idleLabel={primaryIdleLabel}
+      busyLabel="Working"
+      successLabel={selectedPackedOrders.length > 0 ? "Ready" : "Moved"}
+      onClick={requestPrepareDrop}
+      onSettled={() => setReadyBtn("idle")}
+      disabled={busy || !canSubmitDrop}
+      className={primaryButtonClass}
+    />
+  );
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <Link
-            to="/admin/orders"
-            className="text-sm text-[#7D78A3] hover:underline"
-          >
-            ← Orders
-          </Link>
-          <h1 className="text-2xl font-bold text-gray-900 mt-2">
-            This month’s batch
-          </h1>
-          <p className="font-mono text-lg font-semibold text-gray-800 mt-1">
-            {batch.monthly_batch_code}
+    <div className="max-w-4xl space-y-4">
+      <div>
+        <Link to={ADMIN_BATCHES_PATH} className={ADMIN_DESKTOP_BACK_LINK_CLASS}>
+          ← Back to batches
+        </Link>
+        {/* The title lives in the top bar below lg (see UX-06 handoff). */}
+        <h1 className="hidden text-2xl font-bold text-gray-900 lg:block">
+          Prepare drop
+        </h1>
+      </div>
+
+      <OpsProgressHeader
+        title={batch.monthly_batch_code}
+        subtitle={headerSubtitle}
+        current={readyTotal}
+        total={fulfillment.total}
+        countSuffix="ready"
+        complete={fulfillment.total > 0 && readyTotal === fulfillment.total}
+        ringLabel="Bags ready"
+      />
+
+      <section
+        aria-label="Batch status"
+        className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm font-semibold text-gray-800">
+            {storeLabel} · {fulfillment.total}{" "}
+            {fulfillment.total === 1 ? "order" : "orders"}
           </p>
-          <p className="text-sm text-gray-600">
-            {batch.year_month} · {storeLabel} · {fulfillment.total} orders
-          </p>
-          <p className="text-sm font-medium text-[#5f5a86] mt-1">
-            {formatPackedProgressLabel(packing.packedCount, packing.total)}
-          </p>
-          <p className="text-sm font-medium text-gray-700">
-            {fulfillment.readyPendingLabel}
-          </p>
+          <ArrivalHighlight changeKey={stage.label} className="rounded-full">
+            <span className="inline-flex whitespace-nowrap rounded-full bg-cy-brand/10 px-3 py-1 text-sm font-semibold text-cy-deep">
+              {stage.label}
+            </span>
+          </ArrivalHighlight>
         </div>
+        <DropStageStepper
+          stops={STAGE_STOPS}
+          index={stage.index}
+          label="Batch progress"
+        />
+        <p className="text-xs text-cy-muted">
+          {formatPackedProgressLabel(packing.packedCount, packing.total)} ·{" "}
+          {fulfillment.readyPendingLabel}
+        </p>
         <div className="flex flex-wrap gap-2">
           <Link
             to="/admin/orders/new"
-            className="inline-flex items-center px-3 py-1.5 rounded-lg border border-gray-300 text-gray-800 text-sm font-medium hover:bg-gray-50"
+            className="cy-press inline-flex min-h-touch items-center rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-800 hover:bg-gray-50"
           >
             Create order
           </Link>
           <Link
             to={["/admin/batches/", batch.id, "/packing"].join("")}
-            className="inline-flex items-center px-3 py-1.5 rounded-lg border border-[#7D78A3] text-[#5f5a86] text-sm font-medium hover:bg-[#A29CBB]/20"
+            className="cy-press inline-flex min-h-touch items-center rounded-lg border border-cy-brand px-4 text-sm font-medium text-cy-deep hover:bg-cy-soft/20"
           >
             Packing
           </Link>
         </div>
-      </div>
+      </section>
+
+      <DropShareStoreLinkCard
+        shareInfo={shareInfo}
+        copyState={copyState}
+        onCopy={requestShareLink}
+        copyCount={copyCount}
+        busy={busy}
+        infoMessage={infoMessage}
+        prominent
+      />
 
       {errorMessage !== null && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+        >
           {errorMessage}
         </div>
       )}
-      {infoMessage !== null && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 break-all">
-          {infoMessage}
-        </div>
-      )}
 
-      {shareInfo !== null && shareInfo.isClosed && (
-        <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">
-          Batch closed — all orders collected. Store scanner link is dead for
-          new collects (AGENT-06).
-        </div>
-      )}
-
-      <section className="bg-white border border-gray-200 rounded-lg shadow-sm p-4 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-gray-800 uppercase tracking-wide">
-              Prepare drop / Mark ready
-            </h2>
-            <p className="text-sm text-gray-600 mt-1">
-              Advances selected packed orders to ready for pickup. Sets the
-              overdue clock from this drop. Unpackeds require confirm.
-            </p>
+      {/* Latest action log. The wash fires when a new action arrives. */}
+      <ArrivalHighlight
+        changeKey={activity === null ? 0 : activity.id}
+        className="rounded-lg empty:hidden"
+      >
+        {activity !== null ? (
+          <div
+            role="status"
+            className="rounded-lg border border-cy-brand/20 bg-cy-brand/5 px-4 py-3 text-sm text-cy-ink"
+          >
+            <ul className="space-y-1">
+              {activity.lines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            {activity.nextBatchLink !== null ? (
+              <p className="mt-2">
+                <Link
+                  to={`/admin/batches/${activity.nextBatchLink.id}/packing`}
+                  className="font-semibold text-cy-brand hover:underline"
+                >
+                  Open {activity.nextBatchLink.code} packing →
+                </Link>
+              </p>
+            ) : null}
+            {/* Aftermath waits for the beat (or its skip), then fades in. */}
+            {activity.customersCanSeeReady && !beatActive ? (
+              <FadeUp>
+                <p className="mt-2 font-semibold text-cy-deep">
+                  Customers can see Ready
+                </p>
+              </FadeUp>
+            ) : null}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={selectAllDroppable}
-              className="text-sm text-[#7D78A3] hover:underline"
-            >
-              Select all droppable
-            </button>
-            <button
-              type="button"
-              onClick={clearSelection}
-              className="text-sm text-gray-500 hover:underline"
-            >
-              Clear
-            </button>
-          </div>
-        </div>
+        ) : null}
+      </ArrivalHighlight>
 
-        {selectableOrders.length === 0 ? (
-          <p className="text-sm text-gray-500">
-            No packing or packed orders left to mark ready.
-          </p>
-        ) : (
-          <ul className="divide-y divide-gray-100 border border-gray-100 rounded-lg">
-            {selectableOrders.map((order) => (
+      {unpackedOrders.length > 0 ? (
+        <section
+          aria-label="Unpacked orders auto-rollover"
+          className={`${SECTION_CLASS} border-amber-200/80 bg-amber-50/40 space-y-3`}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-amber-800/90">
+                Auto-move to next batch
+              </p>
+              <p className="mt-0.5 text-sm font-medium text-gray-900">
+                {formatUnpackedRolloverNotice(unpackedOrders.length, nextBatchCode)}
+              </p>
+            </div>
+            <span className="inline-flex shrink-0 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+              {unpackedOrders.length} unpacked
+            </span>
+          </div>
+          <ul className="divide-y divide-amber-200/60 overflow-hidden rounded-lg border border-amber-200/80 bg-white">
+            {unpackedOrders.map((order) => (
               <li
                 key={order.id}
-                className="flex items-center gap-3 px-3 py-2 text-sm"
+                className="flex min-h-touch items-center justify-between gap-3 px-3 py-2"
               >
-                <input
-                  type="checkbox"
-                  checked={selectedIds.has(order.id)}
-                  onChange={() => toggleOrder(order.id)}
-                  className="h-4 w-4 rounded border-gray-300 text-[#7D78A3] focus:ring-[#7D78A3]"
-                  aria-label={["Include ", order.code].join("")}
-                />
-                <span className="font-mono font-semibold text-gray-900">
-                  {order.code}
-                </span>
-                <span className="text-gray-600 flex-1 truncate">
-                  {order.customer_name}
-                </span>
-                <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-[#A29CBB]/30 text-[#5f5a86]">
-                  {statusLabel(order.status)}
+                <div className="flex min-w-0 items-center gap-3">
+                  <Link
+                    to={`/admin/orders/${order.id}`}
+                    className="font-mono text-sm font-bold text-cy-brand hover:underline"
+                  >
+                    {order.code}
+                  </Link>
+                  <span className="truncate text-sm font-medium text-gray-800">
+                    {order.customer_name}
+                  </span>
+                </div>
+                <span className="shrink-0 rounded-full bg-amber-100/80 px-2 py-0.5 text-xs font-medium text-amber-900">
+                  → {nextBatchCode}
                 </span>
               </li>
             ))}
           </ul>
-        )}
+        </section>
+      ) : null}
 
-        <button
-          type="button"
-          onClick={requestPrepareDrop}
-          disabled={busy || selectableOrders.length === 0}
-          className="inline-flex items-center px-4 py-2 rounded-lg bg-[#7D78A3] text-white text-sm font-medium hover:bg-[#5f5a86] disabled:opacity-50"
-        >
-          {busy && pendingAction === "prepare_drop"
-            ? "Working…"
-            : "Prepare drop / Mark ready"}
-        </button>
-      </section>
-
-      <section className="bg-white border border-gray-200 rounded-lg shadow-sm p-4 space-y-3">
+      <section className={`${SECTION_CLASS} space-y-4`}>
         <div>
-          <h2 className="text-sm font-semibold text-gray-800 uppercase tracking-wide">
-            Share store link
-          </h2>
-          <p className="text-sm text-gray-600 mt-1">
-            Monthly batch scanner URL — batch-scoped, lives until all orders
-            collected (not 48h). Store helpers need no account. Scanner UI is
-            AGENT-06.
+          <h2 className="text-lg font-semibold text-gray-900">Mark ready</h2>
+          <p className="mt-1 text-sm text-gray-600">
+            Moves selected packed bags to Ready for pickup and starts the
+            overdue clock from this drop. Any unpacked bags automatically roll
+            over to {nextBatchCode}.
           </p>
         </div>
-        {shareInfo !== null && (
-          <p className="text-sm font-mono break-all text-gray-800 bg-gray-50 border border-gray-100 rounded-lg px-3 py-2">
-            {shareInfo.scannerUrl}
+
+        {packedOrders.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={selectAllPacked}
+              className={chipButtonClass}
+            >
+              Select all packed
+            </button>
+            <button
+              type="button"
+              onClick={clearSelection}
+              className={chipButtonClass}
+            >
+              Clear
+            </button>
+          </div>
+        ) : null}
+
+        {packedOrders.length === 0 ? (
+          <p className="text-sm text-gray-500">
+            {unpackedOrders.length > 0
+              ? `No packed bags ready to drop. Use the button below to move unpacked bags to ${nextBatchCode}.`
+              : "No packed orders left to mark ready."}
           </p>
+        ) : (
+          <ul className="relative space-y-2">
+            <AnimatePresence
+              initial={false}
+              mode="popLayout"
+              custom={exitCascade}
+            >
+              {packedOrders.map((order) => (
+                <PackingBagCard
+                  key={order.id}
+                  itemId={order.id}
+                  code={order.code}
+                  subtitle={order.customer_name}
+                  statusLabel={statusLabel(order.status)}
+                  selectable
+                  selected={selectedIds.has(order.id)}
+                  onToggleSelect={toggleOrder}
+                />
+              ))}
+            </AnimatePresence>
+          </ul>
         )}
-        <button
-          type="button"
-          onClick={requestShareLink}
-          disabled={busy || shareInfo === null}
-          className="inline-flex items-center px-4 py-2 rounded-lg border border-[#7D78A3] text-[#5f5a86] text-sm font-medium hover:bg-[#A29CBB]/20 disabled:opacity-50"
-        >
-          {busy && pendingAction === "share_link"
-            ? "Working…"
-            : "Copy store link"}
-        </button>
+
+        {/* Inline from md up; below md Mark ready lives in the thumb bar. */}
+        {isTabletUp ? (
+          <div className="flex items-center gap-3">{markReadyButton}</div>
+        ) : null}
       </section>
 
-      <section className="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
-        <div className="px-4 py-3 border-b border-gray-100">
-          <h2 className="text-sm font-semibold text-gray-800 uppercase tracking-wide">
+      <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+        <div className="border-b border-gray-100 px-4 py-3">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-800">
             Sales this month
           </h2>
         </div>
-        <div className="overflow-x-auto">
+
+        {/* Phone: cards, no horizontal scroll. */}
+        <ul className="space-y-2 p-3 md:hidden">
+          {orders.map((order) => (
+            <PackingBagCard
+              key={order.id}
+              itemId={order.id}
+              code={order.code}
+              subtitle={order.customer_name}
+              statusLabel={statusLabel(order.status)}
+              href={["/admin/orders/", order.id].join("")}
+              animateIn={false}
+            />
+          ))}
+        </ul>
+
+        {/* md and up: the table. */}
+        <div className="hidden overflow-x-auto md:block">
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-600 uppercase">
+                <th className="px-4 py-2 text-left text-xs font-semibold uppercase text-gray-600">
                   Code
                 </th>
-                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-600 uppercase">
+                <th className="px-4 py-2 text-left text-xs font-semibold uppercase text-gray-600">
                   Customer
                 </th>
-                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-600 uppercase">
+                <th className="px-4 py-2 text-left text-xs font-semibold uppercase text-gray-600">
                   Status
                 </th>
               </tr>
@@ -698,7 +834,7 @@ const BatchDropPage: React.FC = () => {
                   <td className="px-4 py-2 text-sm">
                     <Link
                       to={`/admin/orders/${order.id}`}
-                      className="font-mono font-semibold text-[#7D78A3] hover:underline"
+                      className="font-mono font-semibold text-cy-brand hover:underline"
                     >
                       {order.code}
                     </Link>
@@ -707,7 +843,7 @@ const BatchDropPage: React.FC = () => {
                     {order.customer_name}
                   </td>
                   <td className="px-4 py-2 text-sm">
-                    <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-[#A29CBB]/30 text-[#5f5a86]">
+                    <span className="inline-flex rounded-full bg-cy-brand/10 px-2 py-0.5 text-xs font-medium text-cy-deep">
                       {statusLabel(order.status)}
                     </span>
                   </td>
@@ -717,6 +853,25 @@ const BatchDropPage: React.FC = () => {
           </table>
         </div>
       </section>
+
+      <ReadyBeat
+        active={beatActive}
+        onDone={() => setBeatActive(false)}
+        message="Ready for the store"
+      />
+
+      {/* Thumb zone: Copy store link (secondary) and Mark ready (primary). */}
+      {!isTabletUp ? (
+        <StickyActionBar>
+          <CopyLinkButton
+            state={copyState}
+            onClick={requestShareLink}
+            disabled={busy || shareInfo === null}
+            className={`px-3 ${secondaryButtonClass}`}
+          />
+          {markReadyButton}
+        </StickyActionBar>
+      ) : null}
     </div>
   );
 };

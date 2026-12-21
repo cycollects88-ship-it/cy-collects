@@ -4,29 +4,107 @@ import {
   type StickerIdentity,
 } from "../../ops/sticker";
 import { buildQrDataUrl } from "../../ops/qrDataUrl";
+import { Skeleton, useLatest } from "../../components/motion";
+
+/** QR render size in px (quiet zone included via qrcode margin). */
+const STICKER_QR_PX = 176;
 
 export interface OrderStickerProps {
   orderCode: string;
   monthlyBatchCode: string;
+  /** Stable key for sheet-ready progress (typically the order id). */
+  reportId: string;
   /** Extra class for print sheet grid cells */
   className?: string;
+  /**
+   * Called once per sticker when the QR is ready (`true`) or the build failed
+   * (`false`). `reportId` lets the parent dedupe under Strict Mode remounts.
+   */
+  onBuilt?: (reportId: string, ok: boolean) => void;
 }
 
+function buildWrapperClass(
+  className: string | undefined,
+  extra?: string,
+): string {
+  return ["order-sticker", extra, className ?? ""]
+    .filter((part) => part !== undefined && part.length > 0)
+    .join(" ");
+}
+
+/** Approved CY Collects wordmark pill for bag stickers. */
+function StickerBrand(): React.ReactElement {
+  const logoSrc = `${process.env.PUBLIC_URL || ""}/cy-collects-logo.png`;
+  return (
+    <div className="order-sticker__brand" aria-label="CY Collects">
+      <img
+        src={logoSrc}
+        alt="CY Collects"
+        className="order-sticker__brand-img"
+        draggable={false}
+      />
+    </div>
+  );
+}
+
+/** Skeleton body matching finished sticker proportions. */
+const StickerSkeletonBody: React.FC = () => (
+  <>
+    <div className="order-sticker__main">
+      <div className="order-sticker__brand" aria-hidden="true">
+        <Skeleton className="h-5 w-[5.5rem] rounded-sm bg-black/10" />
+      </div>
+      <div className="order-sticker__identity" aria-busy="true">
+        <Skeleton className="!h-7 w-[90%] max-w-[9rem] rounded" />
+        <Skeleton className="mt-1.5 !h-4 w-16 rounded-full" />
+      </div>
+    </div>
+    <div className="order-sticker__qr-wrap" aria-hidden="true">
+      <Skeleton className="aspect-square h-full min-h-[72px] w-full rounded-sm" />
+    </div>
+    <span className="sr-only">Preparing sticker</span>
+  </>
+);
+
 /**
- * Thermal-friendly sticker: brand + large order ID + monthly batch id + QR.
- * Omits customer name, line items, and store badge (Q6 locked).
+ * Sticker-shaped loading tile for the print page while orders are still loading.
+ * Never printed (the page hides it with the no-print class).
+ */
+export const OrderStickerSkeleton: React.FC<{ className?: string }> = ({
+  className,
+}) => (
+  <div className={buildWrapperClass(className)}>
+    <StickerSkeletonBody />
+  </div>
+);
+
+/**
+ * Compact bag sticker (proposal 4): stacked brand → order ID → batch on the left,
+ * high-contrast QR with quiet zone on the right.
  */
 const OrderSticker: React.FC<OrderStickerProps> = ({
   orderCode,
   monthlyBatchCode,
+  reportId,
   className,
+  onBuilt,
 }) => {
   const [identity, setIdentity] = useState<StickerIdentity | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const onBuiltRef = useLatest(onBuilt);
 
   useEffect(() => {
     let cancelled = false;
+    let reported = false;
+
+    const reportBuilt = (ok: boolean): void => {
+      if (cancelled || reported) {
+        return;
+      }
+      reported = true;
+      onBuiltRef.current?.(reportId, ok);
+    };
 
     const run = async () => {
       try {
@@ -35,19 +113,20 @@ const OrderSticker: React.FC<OrderStickerProps> = ({
           return;
         }
         setIdentity(built);
-        const qr = await buildQrDataUrl(built.trackingUrl, 180);
+        const qr = await buildQrDataUrl(built.trackingUrl, STICKER_QR_PX);
         if (cancelled) {
           return;
         }
         setQrDataUrl(qr);
         setErrorMessage(null);
+        reportBuilt(true);
       } catch (err) {
         if (cancelled) {
           return;
         }
-        setErrorMessage(
-          err instanceof Error ? err.message : "Failed to build sticker."
-        );
+        console.error("Sticker build failed:", err);
+        setErrorMessage("Couldn't build this sticker.");
+        reportBuilt(false);
       }
     };
 
@@ -56,29 +135,15 @@ const OrderSticker: React.FC<OrderStickerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [orderCode, monthlyBatchCode]);
+  }, [orderCode, monthlyBatchCode, reportId, onBuiltRef]);
 
-  const wrapperClass = [
-    "order-sticker",
-    "border",
-    "border-black",
-    "bg-white",
-    "text-black",
-    "p-3",
-    "flex",
-    "flex-col",
-    "items-stretch",
-    "gap-2",
-    "break-inside-avoid",
-    className ?? "",
-  ]
-    .filter((part) => part.length > 0)
-    .join(" ");
+  const wrapperClass = buildWrapperClass(className);
 
   if (errorMessage !== null) {
     return (
       <div className={wrapperClass}>
-        <p className="text-xs text-red-700">{errorMessage}</p>
+        <StickerBrand />
+        <p className="order-sticker__error">{errorMessage}</p>
       </div>
     );
   }
@@ -86,39 +151,31 @@ const OrderSticker: React.FC<OrderStickerProps> = ({
   if (identity === null || qrDataUrl === null) {
     return (
       <div className={wrapperClass}>
-        <p className="text-xs text-gray-500">Preparing sticker…</p>
+        <StickerSkeletonBody />
       </div>
     );
   }
 
   return (
     <div className={wrapperClass} data-order-code={identity.orderCode}>
-      <p
-        className="text-sm font-semibold tracking-wide"
-        style={{ fontFamily: "\"Outfit\", system-ui, sans-serif", color: "#7D78A3" }}
-      >
-        {identity.brandName}
-      </p>
-      <p
-        className="font-mono font-bold leading-none break-all"
-        style={{
-          fontFamily: "\"Syne\", \"Outfit\", system-ui, sans-serif",
-          fontSize: "1.75rem",
-          letterSpacing: "0.02em",
-        }}
-      >
-        {identity.orderCode}
-      </p>
-      <p className="font-mono text-base font-semibold">
-        {identity.monthlyBatchCode}
-      </p>
-      <div className="flex justify-center pt-1">
+      <div className="order-sticker__main">
+        <StickerBrand />
+        <div className="order-sticker__identity">
+          <p className="order-sticker__code">{identity.orderCode}</p>
+          <p className="order-sticker__batch">
+            <span className="order-sticker__batch-pill">
+              {identity.monthlyBatchCode}
+            </span>
+          </p>
+        </div>
+      </div>
+      <div className="order-sticker__qr-wrap">
         <img
           src={qrDataUrl}
           alt=""
-          width={180}
-          height={180}
-          className="w-[180px] h-[180px]"
+          width={STICKER_QR_PX}
+          height={STICKER_QR_PX}
+          className="order-sticker__qr"
         />
       </div>
     </div>

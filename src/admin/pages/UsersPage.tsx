@@ -1,5 +1,26 @@
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
+import {
+  ButtonMorph,
+  FadeUp,
+  StickyActionBar,
+  type ButtonMorphState,
+} from "../../components/motion";
+import { useMediaQuery } from "../components/adminHooks";
+import {
+  ADMIN_LIST_SELECT_CLASS,
+  ADMIN_LIST_TOOLBAR_ACTIONS_CLASS,
+  ADMIN_LIST_TOOLBAR_ROW_CLASS,
+  AdminListSearchField,
+} from "../components/AdminListSearchField";
+import { AdminModalCloseButton } from "../../components/AdminModalCloseButton";
+import {
+  ADMIN_MODAL_HEADER_ROW_CLASS,
+  ADMIN_MODAL_OVERLAY_CLASS,
+  ADMIN_MODAL_PANEL_NARROW_CLASS,
+} from "../../components/adminModalLayout";
+
+const DESKTOP_QUERY = "(min-width: 1024px)";
 
 interface User {
   id: number;
@@ -79,8 +100,13 @@ const UsersPage: React.FC = () => {
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const isDesktopUp = useMediaQuery(DESKTOP_QUERY);
 
   const statuses = ["All", "Active", "Inactive", "Banned"];
+
+  const openEmailAll = (): void => {
+    window.open("mailto:", "_blank");
+  };
 
   const filteredUsers = users.filter(user => {
     const matchesSearch = user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -134,27 +160,18 @@ const UsersPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex-1 max-w-md">
-          <div className="relative">
-            <input
-              type="text"
-              placeholder="Search users..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent"
-            />
-            <svg className="absolute left-3 top-2.5 h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-          </div>
-        </div>
+      <div className={ADMIN_LIST_TOOLBAR_ROW_CLASS}>
+        <AdminListSearchField
+          placeholder="Search users..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
 
-        <div className="flex items-center space-x-4">
+        <div className={ADMIN_LIST_TOOLBAR_ACTIONS_CLASS}>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent"
+            className={ADMIN_LIST_SELECT_CLASS}
           >
             <option value="all">All Status</option>
             {statuses.slice(1).map(status => (
@@ -163,8 +180,9 @@ const UsersPage: React.FC = () => {
           </select>
 
           <button
-            onClick={() => window.open("mailto:", "_blank")}
-            className="bg-[#7D78A3] hover:bg-[#A29CBB] text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors duration-200"
+            type="button"
+            onClick={openEmailAll}
+            className="cy-press hidden min-h-touch w-full items-center justify-center gap-2 rounded-lg bg-[#7D78A3] px-4 text-white transition-colors duration-200 hover:bg-[#A29CBB] lg:inline-flex lg:w-auto"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 4.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
@@ -239,13 +257,64 @@ const UsersPage: React.FC = () => {
 
       {/* Users Table */}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-200">
+        <div className="px-4 py-4 md:px-6 border-b border-gray-200">
           <h3 className="text-lg font-medium text-gray-900">
             Customer Accounts ({filteredUsers.length})
           </h3>
         </div>
 
-        <div className="overflow-x-auto">
+        <ul className="divide-y divide-gray-200 md:hidden">
+          {filteredUsers.map((user) => (
+            <li key={user.id} className="space-y-3 px-4 py-4">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#7D78A3]">
+                  <span className="text-sm font-medium text-white">
+                    {user.name.split(" ").map((n) => n[0]).join("")}
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-gray-900">{user.name}</p>
+                  <p className="truncate text-sm text-gray-600">{user.email}</p>
+                  <p className="text-xs text-gray-500">{user.phone}</p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2 text-sm text-gray-700">
+                <span>{user.totalOrders} orders</span>
+                <span aria-hidden="true">·</span>
+                <span>BND ${user.totalSpent.toLocaleString()}</span>
+              </div>
+              <select
+                value={user.status}
+                onChange={(e) =>
+                  handleChangeStatus(user.id, e.target.value as "active" | "inactive" | "banned")
+                }
+                className={`min-h-touch w-full rounded-lg border-0 px-2.5 py-2 text-sm font-medium focus:ring-2 focus:ring-[#7D78A3] ${getStatusColor(user.status)}`}
+              >
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+                <option value="banned">Banned</option>
+              </select>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleEditUser(user)}
+                  className="cy-press inline-flex min-h-touch flex-1 items-center justify-center rounded-lg border border-gray-300 text-sm font-medium text-[#7D78A3]"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.open(`mailto:${user.email}`, "_blank")}
+                  className="cy-press inline-flex min-h-touch flex-1 items-center justify-center rounded-lg border border-gray-300 text-sm font-medium text-blue-700"
+                >
+                  Email
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
@@ -272,7 +341,7 @@ const UsersPage: React.FC = () => {
             <tbody className="bg-white divide-y divide-gray-200">
               {filteredUsers.map((user) => (
                 <tr key={user.id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 py-3">
                     <div className="flex items-center">
                       <div className="flex-shrink-0 h-10 w-10">
                         <div className="h-10 w-10 rounded-full bg-[#7D78A3] flex items-center justify-center">
@@ -289,20 +358,20 @@ const UsersPage: React.FC = () => {
                       </div>
                     </div>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 py-3">
                     <div className="text-sm text-gray-900">{user.email}</div>
                     <div className="text-sm text-gray-500">{user.phone}</div>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 py-3">
                     <div className="text-sm text-gray-900">{user.totalOrders} orders</div>
                     <div className="text-sm text-gray-500">
                       Last: {new Date(user.lastLogin).toLocaleDateString()}
                     </div>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                  <td className="px-4 py-3 text-sm text-gray-900">
                     BND ${user.totalSpent.toLocaleString()}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 py-3">
                     <select
                       value={user.status}
                       onChange={(e) => handleChangeStatus(user.id, e.target.value as "active" | "inactive" | "banned")}
@@ -313,16 +382,18 @@ const UsersPage: React.FC = () => {
                       <option value="banned">Banned</option>
                     </select>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
+                  <td className="px-4 py-3 text-sm font-medium space-x-2">
                     <button
+                      type="button"
                       onClick={() => handleEditUser(user)}
-                      className="text-[#7D78A3] hover:text-[#A29CBB] transition-colors duration-200"
+                      className="cy-press inline-flex min-h-touch items-center text-[#7D78A3] hover:text-[#A29CBB] transition-colors duration-200"
                     >
                       Edit
                     </button>
                     <button
+                      type="button"
                       onClick={() => window.open(`mailto:${user.email}`, "_blank")}
-                      className="text-blue-600 hover:text-blue-900 transition-colors duration-200"
+                      className="cy-press inline-flex min-h-touch items-center text-blue-600 hover:text-blue-900 transition-colors duration-200"
                     >
                       Email
                     </button>
@@ -342,6 +413,21 @@ const UsersPage: React.FC = () => {
           onClose={() => setShowModal(false)}
         />
       )}
+
+      {!isDesktopUp ? (
+        <StickyActionBar>
+          <button
+            type="button"
+            onClick={openEmailAll}
+            className="cy-press flex min-h-touch w-full items-center justify-center gap-2 rounded-lg bg-[#7D78A3] px-4 text-base font-semibold text-white hover:bg-[#5f5a86]"
+          >
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 4.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+            </svg>
+            Email All
+          </button>
+        </StickyActionBar>
+      ) : null}
     </div>
   );
 };
@@ -360,22 +446,32 @@ const UserModal: React.FC<UserModalProps> = ({ user, onSave, onClose }) => {
     address: user.address,
     status: user.status,
   });
+  const [saveState, setSaveState] = useState<ButtonMorphState>("idle");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (saveState !== "idle") {
+      return;
+    }
+    setSaveState("busy");
     onSave(formData);
+    setSaveState("success");
   };
 
   return createPortal(
-    <div className="fixed top-0 left-0 w-screen h-screen bg-black bg-opacity-50 flex items-center justify-center z-[9999] p-4">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto">
-        <div className="px-6 py-4 border-b border-gray-200">
-          <h3 className="text-lg font-medium text-gray-900">
-            Edit User: {user.name}
-          </h3>
+    <div className={ADMIN_MODAL_OVERLAY_CLASS}>
+      <div className={ADMIN_MODAL_PANEL_NARROW_CLASS}>
+        <div className="px-4 py-4 md:px-6 border-b border-gray-200">
+          <div className={ADMIN_MODAL_HEADER_ROW_CLASS}>
+            <h3 className="text-lg font-medium text-gray-900 min-w-0 flex-1">
+              Edit User: {user.name}
+            </h3>
+            <AdminModalCloseButton onClose={onClose} variant="onWhite" />
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <FadeUp>
+        <form onSubmit={handleSubmit} className="p-4 md:p-6 space-y-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Full Name
@@ -385,7 +481,7 @@ const UserModal: React.FC<UserModalProps> = ({ user, onSave, onClose }) => {
               required
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent"
+              className="w-full px-3 py-2 text-base md:text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent min-h-touch"
             />
           </div>
 
@@ -398,7 +494,7 @@ const UserModal: React.FC<UserModalProps> = ({ user, onSave, onClose }) => {
               required
               value={formData.email}
               onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent"
+              className="w-full px-3 py-2 text-base md:text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent min-h-touch"
             />
           </div>
 
@@ -411,7 +507,7 @@ const UserModal: React.FC<UserModalProps> = ({ user, onSave, onClose }) => {
               required
               value={formData.phone}
               onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent"
+              className="w-full px-3 py-2 text-base md:text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent min-h-touch"
             />
           </div>
 
@@ -424,7 +520,7 @@ const UserModal: React.FC<UserModalProps> = ({ user, onSave, onClose }) => {
               value={formData.address}
               onChange={(e) => setFormData({ ...formData, address: e.target.value })}
               rows={3}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent"
+              className="w-full px-3 py-2 text-base md:text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent"
             />
           </div>
 
@@ -435,7 +531,7 @@ const UserModal: React.FC<UserModalProps> = ({ user, onSave, onClose }) => {
             <select
               value={formData.status}
               onChange={(e) => setFormData({ ...formData, status: e.target.value as "active" | "inactive" | "banned" })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent"
+              className="w-full px-3 py-2 text-base md:text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent min-h-touch"
             >
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
@@ -443,22 +539,27 @@ const UserModal: React.FC<UserModalProps> = ({ user, onSave, onClose }) => {
             </select>
           </div>
 
-          <div className="flex justify-end space-x-3 pt-4">
+          <div className="flex flex-col-reverse gap-3 pt-4 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors duration-200"
+              className="cy-press inline-flex min-h-touch items-center justify-center px-4 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors duration-200"
             >
               Cancel
             </button>
-            <button
+            <ButtonMorph
               type="submit"
-              className="px-4 py-2 bg-[#7D78A3] text-white rounded-lg hover:bg-[#A29CBB] transition-colors duration-200"
-            >
-              Update User
-            </button>
+              state={saveState}
+              idleLabel="Update user"
+              busyLabel="Saving"
+              successLabel="Saved"
+              onClick={() => undefined}
+              onSettled={onClose}
+              className="inline-flex min-h-touch items-center justify-center rounded-lg bg-[#7D78A3] px-5 text-sm font-semibold text-white hover:bg-[#A29CBB]"
+            />
           </div>
         </form>
+        </FadeUp>
       </div>
     </div>,
     document.body

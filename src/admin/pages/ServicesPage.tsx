@@ -5,6 +5,21 @@ import { useServiceContext, Service, ServiceInsert, ServiceUpdate } from "../../
 import { supabase } from "../../utils/supabase-client";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import AlertDialog from "../../components/AlertDialog";
+import { FadeUp, SkeletonRow, StickyActionBar } from "../../components/motion";
+import { useMediaQuery } from "../components/adminHooks";
+import {
+  ADMIN_LIST_TOOLBAR_ROW_CLASS,
+  AdminListSearchField,
+} from "../components/AdminListSearchField";
+import { AdminModalCloseButton } from "../../components/AdminModalCloseButton";
+import {
+  ADMIN_MODAL_HEADER_ROW_WITH_BODY_CLASS,
+  ADMIN_MODAL_HEADER_TITLE_BLOCK_CLASS,
+  ADMIN_MODAL_OVERLAY_CLASS,
+  ADMIN_MODAL_PANEL_WIDE_CLASS,
+} from "../../components/adminModalLayout";
+
+const DESKTOP_QUERY = "(min-width: 1024px)";
 
 // Animation variants
 const containerVariants = {
@@ -123,6 +138,7 @@ const ServicesPage: React.FC = () => {
   const [showConfirmDelete, setShowConfirmDelete] = useState<boolean>(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [showAlert, setShowAlert] = useState<{ isOpen: boolean; title: string; message: string; variant: "success" | "error" }>({ isOpen: false, title: "", message: "", variant: "success" });
+  const isDesktopUp = useMediaQuery(DESKTOP_QUERY);
 
   // Filter services based on search
   const filteredItems = services.filter(item => {
@@ -197,28 +213,20 @@ const ServicesPage: React.FC = () => {
       animate="visible"
     >
       {/* Header Actions */}
-      <motion.div 
-        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+      <motion.div
+        className={ADMIN_LIST_TOOLBAR_ROW_CLASS}
         variants={itemVariants}
       >
-        <div className="flex-1 max-w-md">
-          <div className="relative">
-            <input
-              type="text"
-              placeholder="Search services..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent"
-            />
-            <svg className="absolute left-3 top-2.5 h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-          </div>
-        </div>
+        <AdminListSearchField
+          placeholder="Search services..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
 
         <button
+          type="button"
           onClick={handleAddItem}
-          className="bg-[#7D78A3] hover:bg-[#A29CBB] text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors duration-200"
+          className="cy-press hidden min-h-touch w-full items-center justify-center gap-2 rounded-lg bg-[#7D78A3] px-4 text-white transition-colors duration-200 hover:bg-[#A29CBB] lg:inline-flex lg:w-auto"
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -294,19 +302,68 @@ const ServicesPage: React.FC = () => {
         className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden"
         variants={itemVariants}
       >
-        <div className="px-6 py-4 border-b border-gray-200">
+        <div className="px-4 py-4 md:px-6 border-b border-gray-200">
           <h3 className="text-lg font-medium text-gray-900">
             Services ({filteredItems.length})
           </h3>
         </div>
 
         {servicesLoading ? (
-          <div className="p-8 text-center">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#7D78A3] mx-auto"></div>
-            <p className="mt-2 text-gray-500">Loading services...</p>
+          <div className="space-y-3 p-4">
+            <SkeletonRow />
+            <SkeletonRow />
+            <SkeletonRow />
+          </div>
+        ) : filteredItems.length === 0 ? (
+          <div className="px-6 py-12 text-center text-gray-600">
+            <p className="text-lg font-medium text-gray-900">No services yet</p>
+            <p className="mt-2 text-sm">Add a service customers can book from the storefront.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <ul className="divide-y divide-gray-200 md:hidden">
+            {filteredItems.map((item) => (
+              <li key={item.id} className="flex gap-3 px-4 py-4">
+                {item.media_url ? (
+                  <img
+                    src={item.media_url}
+                    alt={item.name || "Service"}
+                    className="h-14 w-14 shrink-0 rounded-lg object-cover"
+                  />
+                ) : (
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-[#7D78A3]/15 text-xs text-[#7D78A3]">
+                    Svc
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium text-gray-900">{item.name || "Unnamed Service"}</p>
+                  <p className="text-sm text-gray-700">BND ${(item.price || 0).toLocaleString()}</p>
+                  <p className="text-xs text-gray-500">
+                    {new Date(item.created_at).toLocaleDateString()}
+                  </p>
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleEditItem(item)}
+                      className="cy-press inline-flex min-h-touch flex-1 items-center justify-center rounded-lg border border-gray-300 text-sm font-medium text-[#7D78A3]"
+                      disabled={isSubmitting}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteItem(item.id)}
+                      className="cy-press inline-flex min-h-touch flex-1 items-center justify-center rounded-lg border border-red-200 text-sm font-medium text-red-700"
+                      disabled={isSubmitting}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden md:block overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-gray-50">
                 <tr>
@@ -327,7 +384,7 @@ const ServicesPage: React.FC = () => {
               <tbody className="bg-white divide-y divide-gray-200">
                 {filteredItems.map((item) => (
                   <tr key={item.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-4 py-3">
                       <div className="flex items-center">
                         <div className="flex-shrink-0 h-12 w-12">
                           {item.media_url ? (
@@ -350,23 +407,25 @@ const ServicesPage: React.FC = () => {
                         </div>
                       </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    <td className="px-4 py-3 text-sm text-gray-900">
                       BND ${(item.price || 0).toLocaleString()}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    <td className="px-4 py-3 text-sm text-gray-500">
                       {new Date(item.created_at).toLocaleDateString()}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
+                    <td className="px-4 py-3 text-sm font-medium space-x-2">
                       <button
+                        type="button"
                         onClick={() => handleEditItem(item)}
-                        className="text-[#7D78A3] hover:text-[#A29CBB] transition-colors duration-200"
+                        className="cy-press inline-flex min-h-touch items-center text-[#7D78A3] hover:text-[#A29CBB] transition-colors duration-200"
                         disabled={isSubmitting}
                       >
                         Edit
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleDeleteItem(item.id)}
-                        className="text-red-600 hover:text-red-900 transition-colors duration-200"
+                        className="cy-press inline-flex min-h-touch items-center text-red-600 hover:text-red-900 transition-colors duration-200"
                         disabled={isSubmitting}
                       >
                         Delete
@@ -377,6 +436,7 @@ const ServicesPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </motion.div>
 
@@ -395,8 +455,8 @@ const ServicesPage: React.FC = () => {
       {/* Delete Confirmation Dialog */}
       <ConfirmDialog
         isOpen={showConfirmDelete}
-        title="Delete Service?"
-        message="Are you sure you want to delete this service? This action cannot be undone."
+        title="Delete service?"
+        message="This deletes the service from your catalog. Shoppers with it in their cart will see it as no longer available."
         confirmText="Delete"
         cancelText="Cancel"
         confirmVariant="danger"
@@ -412,6 +472,21 @@ const ServicesPage: React.FC = () => {
         variant={showAlert.variant}
         onClose={() => setShowAlert({ isOpen: false, title: "", message: "", variant: "success" })}
       />
+
+      {!isDesktopUp ? (
+        <StickyActionBar>
+          <button
+            type="button"
+            onClick={handleAddItem}
+            className="cy-press flex min-h-touch w-full items-center justify-center gap-2 rounded-lg bg-[#7D78A3] px-4 text-base font-semibold text-white hover:bg-[#5f5a86]"
+          >
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+            </svg>
+            Add Service
+          </button>
+        </StickyActionBar>
+      ) : null}
     </motion.div>
   );
 };
@@ -490,32 +565,42 @@ const ServiceModal: React.FC<ServiceModalProps> = ({ item, onSave, onClose, isSu
 
   return createPortal(
     <motion.div 
-      className="fixed top-0 left-0 w-screen h-screen bg-black bg-opacity-50 flex items-center justify-center z-[9999] p-4"
+      className={ADMIN_MODAL_OVERLAY_CLASS}
       variants={overlayVariants}
       initial="hidden"
       animate="visible"
       exit="exit"
     >
       <motion.div 
-        className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[95vh] overflow-y-auto border-0"
+        className={ADMIN_MODAL_PANEL_WIDE_CLASS}
         variants={modalVariants}
         initial="hidden"
         animate="visible"
         exit="exit"
       >
-        <div className="px-8 py-6 border-b border-gray-100 bg-gradient-to-r from-[#7D78A3] to-[#A29CBB]">
-          <h3 className="text-2xl font-bold text-white flex items-center gap-3">
-            <div className="w-8 h-8 bg-white bg-opacity-20 rounded-lg flex items-center justify-center">
-              {item ? "✏️" : "➕"}
+        <div className="px-6 py-5 md:px-8 md:py-6 border-b border-gray-100 bg-gradient-to-r from-[#7D78A3] to-[#A29CBB]">
+          <div className={ADMIN_MODAL_HEADER_ROW_WITH_BODY_CLASS}>
+            <div className={ADMIN_MODAL_HEADER_TITLE_BLOCK_CLASS}>
+              <h3 className="text-2xl font-bold text-white flex items-center gap-3">
+                <div className="w-8 h-8 bg-white bg-opacity-20 rounded-lg flex items-center justify-center">
+                  {item ? "✏️" : "➕"}
+                </div>
+                {item ? "Edit Service" : "Add New Service"}
+              </h3>
+              <p className="text-white text-opacity-80 mt-2">
+                {item ? "Update your service details and image" : "Add a new service to your offerings"}
+              </p>
             </div>
-            {item ? "Edit Service" : "Add New Service"}
-          </h3>
-          <p className="text-white text-opacity-80 mt-2">
-            {item ? "Update your service details and image" : "Add a new service to your offerings"}
-          </p>
+            <AdminModalCloseButton
+              onClose={onClose}
+              variant="onPurple"
+              disabled={isSubmitting || uploadingImage}
+            />
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-8 space-y-6">
+        <FadeUp>
+        <form onSubmit={handleSubmit} className="p-4 md:p-8 space-y-6">
           <div>
             <label className="block text-sm font-semibold text-gray-800 mb-3">
               Service Name *
@@ -525,7 +610,7 @@ const ServiceModal: React.FC<ServiceModalProps> = ({ item, onSave, onClose, isSu
               required
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-4 focus:ring-[#7D78A3]/20 focus:border-[#7D78A3] transition-all duration-200 text-gray-800 placeholder-gray-400"
+              className="w-full px-4 py-3 text-base md:text-sm border-2 border-gray-200 rounded-xl focus:ring-4 focus:ring-[#7D78A3]/20 focus:border-[#7D78A3] transition-all duration-200 text-gray-800 placeholder-gray-400 min-h-touch"
               placeholder="e.g., Card Authentication Service"
             />
           </div>
@@ -543,7 +628,7 @@ const ServiceModal: React.FC<ServiceModalProps> = ({ item, onSave, onClose, isSu
                 step="0.01"
                 value={formData.price}
                 onChange={(e) => setFormData({ ...formData, price: Number(e.target.value) })}
-                className="w-full pl-8 pr-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-4 focus:ring-[#7D78A3]/20 focus:border-[#7D78A3] transition-all duration-200 text-gray-800"
+                className="w-full pl-8 pr-4 py-3 text-base md:text-sm border-2 border-gray-200 rounded-xl focus:ring-4 focus:ring-[#7D78A3]/20 focus:border-[#7D78A3] transition-all duration-200 text-gray-800 min-h-touch"
                 placeholder="0.00"
               />
             </div>
@@ -601,18 +686,18 @@ const ServiceModal: React.FC<ServiceModalProps> = ({ item, onSave, onClose, isSu
           </div>
 
           {/* Action Buttons */}
-          <div className="flex justify-end space-x-4 pt-8 border-t border-gray-100">
+          <div className="flex flex-col-reverse gap-3 pt-8 border-t border-gray-100 sm:flex-row sm:justify-end sm:gap-4">
             <button
               type="button"
               onClick={onClose}
-              className="px-6 py-3 border-2 border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50 hover:border-gray-300 transition-all duration-200 font-medium"
+              className="cy-press inline-flex min-h-touch items-center justify-center px-6 border-2 border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50 hover:border-gray-300 transition-all duration-200 font-medium"
               disabled={isSubmitting || uploadingImage}
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-8 py-3 bg-gradient-to-r from-[#7D78A3] to-[#A29CBB] text-white rounded-xl hover:from-[#6D68A3] hover:to-[#9289BB] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-3 font-medium shadow-lg hover:shadow-xl"
+              className="cy-press inline-flex min-h-touch items-center justify-center px-8 bg-gradient-to-r from-[#7D78A3] to-[#A29CBB] text-white rounded-xl hover:from-[#6D68A3] hover:to-[#9289BB] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed gap-3 font-medium shadow-lg hover:shadow-xl"
               disabled={isSubmitting || uploadingImage}
             >
               {(isSubmitting || uploadingImage) && (
@@ -629,6 +714,7 @@ const ServiceModal: React.FC<ServiceModalProps> = ({ item, onSave, onClose, isSu
             </button>
           </div>
         </form>
+        </FadeUp>
 
         {/* Alert Dialog */}
         <AlertDialog

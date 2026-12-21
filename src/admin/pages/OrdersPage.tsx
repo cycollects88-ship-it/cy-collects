@@ -1,93 +1,86 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { supabase } from "../../utils/supabase-client";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ORDER_STATUS_CUSTOMER_LABELS,
   SELLER_ORDERS_EMPTY,
-  computeBatchFulfillmentProgress,
-  computePackingProgress,
-  fetchOverdueOrders,
   formatOverdueNotificationLabel,
-  formatPhoneForDisplay,
   isOrderStatus,
   type OrderStatus,
-  type OverdueOrderSummary,
 } from "../../ops";
-import type { Tables } from "../../database.types";
+import {
+  FadeUp,
+  SkeletonRow,
+  Skeleton,
+  Spinner,
+  useMotionPreference,
+} from "../../components/motion";
+import {
+  OrderCard,
+  OrderTableRow,
+  type OrderListRow,
+} from "../components/OrderCard";
+import { AdminListSearchField } from "../components/AdminListSearchField";
+import {
+  OPS_ORDERS_LOAD_ERROR,
+  useOpsOrderList,
+} from "../ops/useOpsOrderList";
 
-type OrderListRow = Tables<"ops_orders"> & {
-  stores: Pick<Tables<"stores">, "name" | "store_code"> | null;
-  monthly_batches: Pick<
-    Tables<"monthly_batches">,
-    "id" | "monthly_batch_code" | "year_month"
-  > | null;
-};
-
-interface BatchSummary {
-  batchId: string;
-  monthlyBatchCode: string;
-  yearMonth: string;
-  storeLabel: string;
-  packedCount: number;
-  total: number;
-  label: string;
-  readyPendingLabel: string;
-  readyCount: number;
-  pendingCount: number;
+/** Keeps only digits for loose phone matching (e.g. 012 vs stored 6012). */
+function digitsOnly(value: string): string {
+  return value.replace(/\D/g, "");
 }
 
 /**
- * Seller order list — this month’s batch cards + Packing / Prepare drop / Share (AGENT-04).
- * Overdue notifications from ready_at_drop (AGENT-07).
- * Admin-gated via ProtectedRoute + AdminLayout.
+ * Case-insensitive contains on code, tracking key, name, and phone.
+ */
+function orderMatchesSearch(order: OrderListRow, rawTerm: string): boolean {
+  const term = rawTerm.trim();
+  if (term === "") {
+    return true;
+  }
+  const needle = term.toLowerCase();
+  if (order.code.toLowerCase().includes(needle)) {
+    return true;
+  }
+  if (order.tracking_key.toLowerCase().includes(needle)) {
+    return true;
+  }
+  if (order.customer_name.toLowerCase().includes(needle)) {
+    return true;
+  }
+  if (order.customer_phone.toLowerCase().includes(needle)) {
+    return true;
+  }
+  const searchDigits = digitsOnly(term);
+  if (
+    searchDigits.length > 0 &&
+    digitsOnly(order.customer_phone).includes(searchDigits)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** Which of the four page states is on screen (drives the crossfade). */
+type PageView = "loading" | "error" | "empty" | "list";
+
+/**
+ * Seller order list: search, phone cards, table from md up, and overdue
+ * notifications. Batch fulfillment lives on Batches.
  */
 const OrdersPage: React.FC = () => {
-  const [orders, setOrders] = useState<OrderListRow[]>([]);
-  const [overdueOrders, setOverdueOrders] = useState<OverdueOrderSummary[]>(
-    []
-  );
-  const [overdueThresholdDays, setOverdueThresholdDays] =
-    useState<number>(30);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const loadOrders = useCallback(async () => {
-    setLoading(true);
-    setErrorMessage(null);
-    const { data, error } = await supabase
-      .from("ops_orders")
-      .select(
-        "*, stores ( name, store_code ), monthly_batches ( id, monthly_batch_code, year_month )"
-      )
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      setErrorMessage(error.message);
-      setOrders([]);
-      setOverdueOrders([]);
-      setLoading(false);
-      return;
-    }
-
-    const rows: OrderListRow[] = Array.isArray(data)
-      ? data.map((row) => row)
-      : [];
-    setOrders(rows);
-
-    try {
-      const overdue = await fetchOverdueOrders(supabase);
-      setOverdueOrders(overdue.orders);
-      setOverdueThresholdDays(overdue.thresholdDays);
-    } catch {
-      setOverdueOrders([]);
-    }
-
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    void loadOrders();
-  }, [loadOrders]);
+  const {
+    orders,
+    overdueOrders,
+    overdueThresholdDays,
+    loading,
+    retrying,
+    errorMessage,
+    loadOrders,
+  } = useOpsOrderList();
+  const [searchTerm, setSearchTerm] = useState<string>("");
+  const { reduced } = useMotionPreference();
 
   const overdueIdSet = useMemo(() => {
     return new Set(overdueOrders.map((order) => order.id));
@@ -100,60 +93,11 @@ const OrdersPage: React.FC = () => {
     );
   }, [overdueOrders.length, overdueThresholdDays]);
 
-  const batchSummaries: BatchSummary[] = useMemo(() => {
-    const byBatch = new Map<
-      string,
-      {
-        monthlyBatchCode: string;
-        yearMonth: string;
-        storeLabel: string;
-        statuses: string[];
-      }
-    >();
+  const searchActive = searchTerm.trim() !== "";
 
-    for (const order of orders) {
-      const batch = order.monthly_batches;
-      if (batch === null) {
-        continue;
-      }
-      const existing = byBatch.get(batch.id);
-      const storeLabel = order.stores
-        ? [order.stores.name, " (", order.stores.store_code, ")"].join("")
-        : "—";
-      if (existing) {
-        existing.statuses.push(order.status);
-      } else {
-        byBatch.set(batch.id, {
-          monthlyBatchCode: batch.monthly_batch_code,
-          yearMonth: batch.year_month,
-          storeLabel,
-          statuses: [order.status],
-        });
-      }
-    }
-
-    const summaries: BatchSummary[] = [];
-    byBatch.forEach((value, batchId) => {
-      const statusRows = value.statuses.map((status) => ({ status }));
-      const progress = computePackingProgress(batchId, statusRows);
-      const fulfillment = computeBatchFulfillmentProgress(batchId, statusRows);
-      summaries.push({
-        batchId,
-        monthlyBatchCode: value.monthlyBatchCode,
-        yearMonth: value.yearMonth,
-        storeLabel: value.storeLabel,
-        packedCount: progress.packedCount,
-        total: progress.total,
-        label: progress.label,
-        readyPendingLabel: fulfillment.readyPendingLabel,
-        readyCount: fulfillment.readyCount,
-        pendingCount: fulfillment.pendingCount,
-      });
-    });
-
-    summaries.sort((a, b) => b.yearMonth.localeCompare(a.yearMonth));
-    return summaries;
-  }, [orders]);
+  const filteredOrders = useMemo(() => {
+    return orders.filter((order) => orderMatchesSearch(order, searchTerm));
+  }, [orders, searchTerm]);
 
   const statusLabel = (status: string): string => {
     if (isOrderStatus(status)) {
@@ -163,26 +107,31 @@ const OrdersPage: React.FC = () => {
     return status;
   };
 
+  let view: PageView = "list";
+  if (loading) {
+    view = "loading";
+  } else if (errorMessage !== null) {
+    view = "error";
+  } else if (orders.length === 0) {
+    view = "empty";
+  }
+
+  const fadeTransition = { duration: reduced ? 0 : 0.12, ease: "easeOut" } as const;
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Orders</h1>
-          <p className="text-sm text-gray-600 mt-1">
-            This month’s batch — Create, Packing, Prepare drop, and Share store
-            link are separate actions.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+    <div className="space-y-4 md:space-y-6">
+      <div className="hidden items-center justify-between gap-3 lg:flex">
+        <h1 className="text-2xl font-bold text-gray-900">Orders</h1>
+        <div className="flex shrink-0 gap-2">
           <Link
             to="/admin/settings"
-            className="inline-flex items-center justify-center px-4 py-2 rounded-lg border border-gray-300 text-gray-800 text-sm font-medium hover:bg-gray-50 transition-colors"
+            className="cy-press inline-flex min-h-touch items-center justify-center rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-800 hover:bg-gray-50"
           >
             Settings
           </Link>
           <Link
             to="/admin/orders/new"
-            className="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-[#7D78A3] text-white text-sm font-medium hover:bg-[#5f5a86] transition-colors"
+            className="cy-press inline-flex min-h-touch items-center justify-center rounded-lg bg-[#7D78A3] px-4 text-sm font-semibold text-white hover:bg-[#5f5a86]"
           >
             New order
           </Link>
@@ -190,19 +139,19 @@ const OrdersPage: React.FC = () => {
       </div>
 
       {!loading && overdueOrders.length > 0 && (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+        <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <p className="text-sm font-semibold text-amber-950">
                 Overdue unfulfilled orders
               </p>
-              <p className="text-sm text-amber-900 mt-0.5">
+              <p className="mt-0.5 text-sm text-amber-900">
                 {overdueBannerLabel}
               </p>
             </div>
             <Link
               to="/admin/settings"
-              className="text-sm font-medium text-amber-950 underline hover:no-underline shrink-0"
+              className="inline-flex min-h-touch shrink-0 items-center text-sm font-medium text-amber-950 underline hover:no-underline"
             >
               Adjust threshold
             </Link>
@@ -232,187 +181,158 @@ const OrdersPage: React.FC = () => {
         </div>
       )}
 
-      {errorMessage !== null && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {errorMessage}
-          <p className="mt-1 text-red-700">
-            If tables are missing, apply{" "}
-            <code className="text-xs">
-              supabase/migrations/20261203000000_order_tracking_ops.sql
-            </code>{" "}
-            in the Supabase SQL Editor.
-          </p>
-        </div>
-      )}
-
-      {loading ? (
-        <div className="flex justify-center py-16">
-          <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#7D78A3]" />
-        </div>
-      ) : orders.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-gray-300 bg-white px-6 py-12 text-center">
-          <p className="text-gray-700 font-medium">{SELLER_ORDERS_EMPTY.title}</p>
-          <p className="text-sm text-gray-500 mt-1">{SELLER_ORDERS_EMPTY.body}</p>
-          <Link
-            to="/admin/orders/new"
-            className="inline-flex mt-4 px-4 py-2 rounded-lg bg-[#7D78A3] text-white text-sm font-medium hover:bg-[#5f5a86]"
-          >
-            {SELLER_ORDERS_EMPTY.cta}
-          </Link>
-        </div>
-      ) : (
-        <>
-          {batchSummaries.length > 0 && (
-            <div className="space-y-3">
-              <h2 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">
-                Monthly batches
-              </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {batchSummaries.map((summary) => (
-                  <div
-                    key={summary.batchId}
-                    className="bg-white border border-gray-200 rounded-lg shadow-sm p-4 flex flex-col gap-3"
-                  >
-                    <div>
-                      <p className="font-mono text-lg font-bold text-gray-900">
-                        {summary.monthlyBatchCode}
-                      </p>
-                      <p className="text-sm text-gray-600">
-                        This month’s batch — {summary.storeLabel} —{" "}
-                        {summary.total} orders · {summary.readyPendingLabel}
-                      </p>
-                      <p className="text-sm text-gray-500">
-                        {summary.yearMonth}
-                      </p>
-                      <p className="text-sm font-medium text-[#5f5a86] mt-1">
-                        {summary.label}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Link
-                        to="/admin/orders/new"
-                        className="inline-flex items-center px-3 py-1.5 rounded-lg border border-gray-300 text-gray-800 text-sm font-medium hover:bg-gray-50"
-                      >
-                        Create
-                      </Link>
-                      <Link
-                        to={[
-                          "/admin/batches/",
-                          summary.batchId,
-                          "/packing",
-                        ].join("")}
-                        className="inline-flex items-center px-3 py-1.5 rounded-lg bg-[#7D78A3] text-white text-sm font-medium hover:bg-[#5f5a86]"
-                      >
-                        Packing
-                      </Link>
-                      <Link
-                        to={[
-                          "/admin/batches/",
-                          summary.batchId,
-                          "/drop",
-                        ].join("")}
-                        className="inline-flex items-center px-3 py-1.5 rounded-lg border border-[#7D78A3] text-[#5f5a86] text-sm font-medium hover:bg-[#A29CBB]/20"
-                      >
-                        Prepare drop
-                      </Link>
-                      <Link
-                        to={[
-                          "/admin/batches/",
-                          summary.batchId,
-                          "/drop",
-                        ].join("")}
-                        className="inline-flex items-center px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50"
-                      >
-                        Share store link
-                      </Link>
-                      <Link
-                        to={[
-                          "/admin/batches/",
-                          summary.batchId,
-                          "/stickers?scope=all",
-                        ].join("")}
-                        className="inline-flex items-center px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 text-sm font-medium hover:bg-gray-50"
-                      >
-                        Print stickers
-                      </Link>
-                    </div>
-                  </div>
-                ))}
-              </div>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={view}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={fadeTransition}
+        >
+          {view === "loading" && (
+            <div
+              aria-busy="true"
+              aria-label="Loading orders"
+              className="space-y-3"
+            >
+              {[0, 1, 2, 3].map((index) => (
+                <div
+                  key={index}
+                  className="rounded-xl border border-gray-200 bg-white px-3 shadow-sm"
+                >
+                  <SkeletonRow />
+                </div>
+              ))}
             </div>
           )}
 
-          <div className="bg-white shadow-sm rounded-lg overflow-hidden border border-gray-200">
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                      Code
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                      Customer
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                      Batch
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                      Store
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                      Status
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                      Created
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {orders.map((order) => (
-                    <tr key={order.id} className="hover:bg-gray-50">
-                      <td className="px-4 py-3 text-sm">
-                        <Link
-                          to={`/admin/orders/${order.id}`}
-                          className="font-mono font-semibold text-[#7D78A3] hover:underline"
-                        >
-                          {order.code}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-3 text-sm text-gray-800">
-                        <div>{order.customer_name}</div>
-                        <div className="text-xs text-gray-500">
-                          {formatPhoneForDisplay(order.customer_phone)}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-sm font-mono text-gray-800">
-                        {order.monthly_batches?.monthly_batch_code ?? "—"}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-gray-800">
-                        {order.stores?.name ?? "—"}
-                      </td>
-                      <td className="px-4 py-3 text-sm">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-[#A29CBB]/30 text-[#5f5a86]">
-                            {statusLabel(order.status)}
-                          </span>
-                          {overdueIdSet.has(order.id) && (
-                            <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-900">
-                              Overdue
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-sm text-gray-500">
-                        {new Date(order.created_at).toLocaleString()}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {view === "error" && (
+            <div
+              role="alert"
+              className="flex flex-col items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <p className="text-sm font-medium text-amber-950">
+                {errorMessage ?? OPS_ORDERS_LOAD_ERROR}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  void loadOrders("retry");
+                }}
+                aria-disabled={retrying}
+                className="cy-press inline-flex min-h-touch items-center justify-center gap-2 rounded-lg bg-[#7D78A3] px-5 text-sm font-semibold text-white hover:bg-[#5f5a86]"
+              >
+                <Spinner visible={retrying} />
+                <span>{retrying ? "Retrying" : "Retry"}</span>
+              </button>
             </div>
-          </div>
-        </>
-      )}
+          )}
+
+          {view === "empty" && (
+            <FadeUp>
+              <div className="rounded-xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center">
+                <svg
+                  className="mx-auto mb-3 h-10 w-10 text-[#A29CBB]"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={1.5}
+                    d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
+                  />
+                </svg>
+                <p className="font-medium text-gray-700">
+                  {SELLER_ORDERS_EMPTY.title}
+                </p>
+                <p className="mx-auto mt-1 max-w-sm text-sm text-gray-500">
+                  {SELLER_ORDERS_EMPTY.body}
+                </p>
+                <Link
+                  to="/admin/orders/new"
+                  className="cy-press mt-4 inline-flex min-h-touch items-center justify-center rounded-lg bg-[#7D78A3] px-5 text-sm font-semibold text-white hover:bg-[#5f5a86]"
+                >
+                  {SELLER_ORDERS_EMPTY.cta}
+                </Link>
+              </div>
+            </FadeUp>
+          )}
+
+          {view === "list" && (
+            <div className="space-y-2">
+              <AdminListSearchField
+                placeholder="Search by code, name, or phone"
+                value={searchTerm}
+                onChange={(event) => {
+                  setSearchTerm(event.target.value);
+                }}
+              />
+
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-700">
+                All orders
+                {searchActive ? ` (${filteredOrders.length})` : ""}
+              </h2>
+
+              {filteredOrders.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-gray-300 bg-white px-6 py-10 text-center">
+                  <p className="font-medium text-gray-700">No matching orders</p>
+                  <p className="mx-auto mt-1 max-w-sm text-sm text-gray-500">
+                    Try another code, customer name, or phone number.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <ul className="space-y-2 md:hidden">
+                    {filteredOrders.map((order) => (
+                      <li key={order.id}>
+                        <OrderCard
+                          order={order}
+                          statusLabel={statusLabel(order.status)}
+                          overdue={overdueIdSet.has(order.id)}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="hidden overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm md:block">
+                    <div className="overflow-x-auto">
+                      <table className="min-w-full divide-y divide-gray-200">
+                        <thead className="bg-gray-50">
+                          <tr>
+                            {["Code", "Customer", "Batch", "Store", "Status", "Created"].map(
+                              (heading) => (
+                                <th
+                                  key={heading}
+                                  className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-600"
+                                >
+                                  {heading}
+                                </th>
+                              )
+                            )}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                          {filteredOrders.map((order) => (
+                            <OrderTableRow
+                              key={order.id}
+                              order={order}
+                              statusLabel={statusLabel(order.status)}
+                              overdue={overdueIdSet.has(order.id)}
+                            />
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 };

@@ -1,9 +1,11 @@
 /**
  * Thermal / phone-friendly sticker print stylesheet (AGENT-03).
- * Screen: preview grid. Print: hide chrome, one sticker per break where possible.
+ * Screen: preview grid inside admin chrome. Print: hide chrome, one sticker per break.
+ *
+ * Layout: proposal 4 — compact die-cut; text column (brand → code → batch) + QR.
  */
 
-@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Syne:wght@700;800&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Syne:wght@700;800&display=swap");
 
 .sticker-print-page {
   font-family: "Outfit", system-ui, sans-serif;
@@ -11,13 +13,142 @@
 
 .sticker-print-sheet {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 0.75rem;
+  justify-items: center;
 }
 
+@media (min-width: 640px) {
+  .sticker-print-sheet {
+    grid-template-columns: repeat(auto-fill, minmax(320px, max-content));
+    gap: 1rem;
+    justify-content: center;
+  }
+}
+
+/* —— Bag sticker (screen + print) —— */
+
 .order-sticker {
-  min-height: 280px;
-  max-width: 280px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 336px;
+  min-height: 108px;
+  padding: 0.5rem 0.55rem 0.5rem 0.65rem;
+  overflow: hidden;
+  border: 1.5px solid #1a1a1a;
+  border-radius: 14px;
+  background: #f5efe6;
+  color: #111;
+  break-inside: avoid;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* —— Left column: brand stacked above order identity —— */
+
+.order-sticker__main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.order-sticker__brand {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0.15rem 0.35rem;
+  border-radius: 4px;
+  background: #19112a;
+}
+
+.order-sticker__brand-img {
+  display: block;
+  height: 0.95rem;
+  width: auto;
+  object-fit: contain;
+}
+
+/* —— Order identity (dominant code under brand) —— */
+
+.order-sticker__identity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  min-width: 0;
+  width: 100%;
+}
+
+.order-sticker__code {
+  margin: 0;
+  font-family: "Outfit", system-ui, sans-serif;
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.015em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.order-sticker__batch {
+  margin: 0;
+  line-height: 1;
+}
+
+.order-sticker__batch-pill {
+  display: inline-block;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: #111;
+  color: #fff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.5625rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* —— QR (right, quiet zone) —— */
+
+.order-sticker__qr-wrap {
+  display: flex;
+  flex: 0 0 4.75rem;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  box-sizing: border-box;
+  padding: 0.35rem;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.order-sticker__qr {
+  display: block;
+  width: 100%;
+  max-width: 4rem;
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.order-sticker__error {
+  flex: 1 1 auto;
+  align-self: center;
+  margin: 0;
+  padding: 0.35rem 0;
+  font-size: 0.75rem;
+  color: #b91c1c;
 }
 
 @media print {
@@ -52,9 +183,43 @@
     page-break-inside: avoid;
     break-inside: avoid;
     max-width: none;
-    width: 100%;
-    margin: 0 0 12mm 0;
-    border: 1px solid #000;
+    width: 70mm;
+    min-height: 34mm;
+    gap: 2mm;
+    padding: 2.5mm 2.5mm 2.5mm 3mm;
+    border-radius: 5mm;
+    border-width: 0.35mm;
+  }
+
+  .order-sticker__main {
+    gap: 1.2mm;
+  }
+
+  .order-sticker__brand {
+    padding: 0.6mm 1.5mm;
+    border-radius: 1.2mm;
+  }
+
+  .order-sticker__brand-img {
+    height: 3.8mm;
+  }
+
+  .order-sticker__code {
+    font-size: 12.5pt;
+  }
+
+  .order-sticker__batch-pill {
+    padding: 0.6mm 2mm;
+    font-size: 6pt;
+  }
+
+  .order-sticker__qr-wrap {
+    flex: 0 0 22mm;
+    padding: 1.5mm;
+  }
+
+  .order-sticker__qr {
+    max-width: 19mm;
   }
 
   @page {

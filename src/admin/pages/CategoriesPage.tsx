@@ -5,6 +5,20 @@ import { useCategoryContext } from "../../contexts/CategoryContext";
 import { Category, CategoryInsert, CategoryUpdate } from "../../contexts/CategoryContext";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import AlertDialog from "../../components/AlertDialog";
+import { ButtonMorph, FadeUp, SkeletonRow, StickyActionBar } from "../../components/motion";
+import { useMediaQuery } from "../components/adminHooks";
+import {
+  ADMIN_LIST_TOOLBAR_ROW_CLASS,
+  AdminListSearchField,
+} from "../components/AdminListSearchField";
+import { AdminModalCloseButton } from "../../components/AdminModalCloseButton";
+import {
+  ADMIN_MODAL_HEADER_ROW_CLASS,
+  ADMIN_MODAL_OVERLAY_CLASS,
+  ADMIN_MODAL_PANEL_NARROW_CLASS,
+} from "../../components/adminModalLayout";
+
+const DESKTOP_QUERY = "(min-width: 1024px)";
 
 // Animation variants
 const containerVariants = {
@@ -90,6 +104,7 @@ const CategoriesPage: React.FC = () => {
   const [showConfirmDelete, setShowConfirmDelete] = useState<boolean>(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [showAlert, setShowAlert] = useState<{ isOpen: boolean; message: string; variant: "success" | "error" }>({ isOpen: false, message: "", variant: "success" });
+  const isDesktopUp = useMediaQuery(DESKTOP_QUERY);
 
   const filteredCategories = categories.filter(category =>
     category.name?.toLowerCase().includes(searchTerm.toLowerCase()) || false
@@ -173,28 +188,20 @@ const CategoriesPage: React.FC = () => {
       animate="visible"
     >
       {/* Header Actions */}
-      <motion.div 
-        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+      <motion.div
+        className={ADMIN_LIST_TOOLBAR_ROW_CLASS}
         variants={itemVariants}
       >
-        <div className="flex-1 max-w-md">
-          <div className="relative">
-            <input
-              type="text"
-              placeholder="Search categories..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent"
-            />
-            <svg className="absolute left-3 top-2.5 h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-          </div>
-        </div>
+        <AdminListSearchField
+          placeholder="Search categories..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
 
         <button
+          type="button"
           onClick={handleAddCategory}
-          className="bg-[#7D78A3] hover:bg-[#A29CBB] text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors duration-200"
+          className="cy-press hidden min-h-touch w-full items-center justify-center gap-2 rounded-lg bg-[#7D78A3] px-4 text-white transition-colors duration-200 hover:bg-[#A29CBB] lg:inline-flex lg:w-auto"
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -245,12 +252,18 @@ const CategoriesPage: React.FC = () => {
 
       {/* Categories Grid */}
       {categoriesLoading ? (
-        <motion.div 
-          className="p-8 text-center"
+        <motion.div className="space-y-3 px-1" variants={itemVariants}>
+          <SkeletonRow />
+          <SkeletonRow />
+          <SkeletonRow />
+        </motion.div>
+      ) : filteredCategories.length === 0 ? (
+        <motion.div
+          className="rounded-lg border border-gray-200 bg-white px-6 py-12 text-center text-gray-600"
           variants={itemVariants}
         >
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#7D78A3] mx-auto"></div>
-          <p className="mt-2 text-gray-500">Loading categories...</p>
+          <p className="text-lg font-medium text-gray-900">No categories yet</p>
+          <p className="mt-2 text-sm">Add a category to organize inventory and services.</p>
         </motion.div>
       ) : (
         <motion.div 
@@ -307,18 +320,22 @@ const CategoriesPage: React.FC = () => {
 
                   <div className="flex items-center space-x-2">
                     <button
+                      type="button"
                       onClick={() => handleEditCategory(category)}
-                      className="text-[#7D78A3] hover:text-[#A29CBB] transition-colors duration-200"
+                      className="cy-press inline-flex min-h-touch min-w-touch items-center justify-center text-[#7D78A3] hover:text-[#A29CBB] transition-colors duration-200"
                       disabled={isSubmitting}
+                      aria-label={`Edit ${category.name ?? "category"}`}
                     >
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                       </svg>
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleDeleteCategory(category.id)}
-                      className="text-red-600 hover:text-red-900 transition-colors duration-200"
+                      className="cy-press inline-flex min-h-touch min-w-touch items-center justify-center text-red-600 hover:text-red-900 transition-colors duration-200"
                       disabled={isSubmitting}
+                      aria-label={`Delete ${category.name ?? "category"}`}
                     >
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -347,8 +364,8 @@ const CategoriesPage: React.FC = () => {
       {/* Delete Confirmation Dialog */}
       <ConfirmDialog
         isOpen={showConfirmDelete}
-        title="Delete Category?"
-        message="Are you sure you want to delete this category? This action cannot be undone."
+        title="Delete category?"
+        message="This deletes the category from browse menus and pickers. Products already in this category stay linked and remain in inventory."
         confirmText="Delete"
         cancelText="Cancel"
         confirmVariant="danger"
@@ -364,6 +381,21 @@ const CategoriesPage: React.FC = () => {
         variant={showAlert.variant}
         onClose={() => setShowAlert({ isOpen: false, message: "", variant: "success" })}
       />
+
+      {!isDesktopUp ? (
+        <StickyActionBar>
+          <button
+            type="button"
+            onClick={handleAddCategory}
+            className="cy-press flex min-h-touch w-full items-center justify-center gap-2 rounded-lg bg-[#7D78A3] px-4 text-base font-semibold text-white hover:bg-[#5f5a86]"
+          >
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+            </svg>
+            Add Category
+          </button>
+        </StickyActionBar>
+      ) : null}
     </motion.div>
   );
 };
@@ -396,26 +428,34 @@ const CategoryModal: React.FC<CategoryModalProps> = ({ category, onSave, onClose
 
   return createPortal(
     <motion.div 
-      className="fixed top-0 left-0 w-screen h-screen bg-black bg-opacity-50 flex items-center justify-center z-[9999] p-4"
+      className={ADMIN_MODAL_OVERLAY_CLASS}
       variants={overlayVariants}
       initial="hidden"
       animate="visible"
       exit="exit"
     >
       <motion.div 
-        className="bg-white rounded-2xl shadow-2xl max-w-md w-full"
+        className={ADMIN_MODAL_PANEL_NARROW_CLASS}
         variants={modalVariants}
         initial="hidden"
         animate="visible"
         exit="exit"
       >
-        <div className="px-6 py-4 border-b border-gray-200">
-          <h3 className="text-lg font-medium text-gray-900">
-            {category ? "Edit Category" : "Add New Category"}
-          </h3>
+        <div className="px-4 py-4 md:px-6 border-b border-gray-200">
+          <div className={ADMIN_MODAL_HEADER_ROW_CLASS}>
+            <h3 className="text-lg font-medium text-gray-900 min-w-0 flex-1">
+              {category ? "Edit Category" : "Add New Category"}
+            </h3>
+            <AdminModalCloseButton
+              onClose={onClose}
+              variant="onWhite"
+              disabled={isSubmitting}
+            />
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <FadeUp>
+        <form onSubmit={handleSubmit} className="p-4 md:p-6 space-y-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Category Name *
@@ -425,12 +465,12 @@ const CategoryModal: React.FC<CategoryModalProps> = ({ category, onSave, onClose
               required
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent"
+              className="w-full px-3 py-2 text-base md:text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7D78A3] focus:border-transparent min-h-touch"
               placeholder="e.g., Rare Cards"
             />
           </div>
 
-          <div className="flex items-center">
+          <div className="flex items-center min-h-touch">
             <input
               type="checkbox"
               id="active"
@@ -443,27 +483,27 @@ const CategoryModal: React.FC<CategoryModalProps> = ({ category, onSave, onClose
             </label>
           </div>
 
-          <div className="flex justify-end space-x-3 pt-4">
+          <div className="flex flex-col-reverse gap-3 pt-4 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors duration-200"
+              className="cy-press inline-flex min-h-touch items-center justify-center px-4 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors duration-200"
               disabled={isSubmitting}
             >
               Cancel
             </button>
-            <button
+            <ButtonMorph
               type="submit"
-              className="px-4 py-2 bg-[#7D78A3] text-white rounded-lg hover:bg-[#A29CBB] transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
+              state={isSubmitting ? "busy" : "idle"}
+              idleLabel={category ? "Update category" : "Add category"}
+              busyLabel="Saving"
               disabled={isSubmitting}
-            >
-              {isSubmitting && (
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-              )}
-              <span>{category ? "Update" : "Add"} Category</span>
-            </button>
+              onClick={() => undefined}
+              className="inline-flex min-h-touch items-center justify-center rounded-lg bg-[#7D78A3] px-5 text-sm font-semibold text-white hover:bg-[#A29CBB] disabled:opacity-50"
+            />
           </div>
         </form>
+        </FadeUp>
       </motion.div>
     </motion.div>,
     document.body
