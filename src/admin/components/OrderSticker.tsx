@@ -34,7 +34,7 @@ function buildWrapperClass(
 
 /** Approved CY Collects wordmark pill for bag stickers. */
 function StickerBrand(): React.ReactElement {
-  const logoSrc = `${process.env.PUBLIC_URL || ""}/cy-collects-logo.png`;
+  const logoSrc = `${process.env.PUBLIC_URL || ""}/cy-collects-logo-indigo.png`;
   return (
     <div className="order-sticker__brand" aria-label="CY Collects">
       <img

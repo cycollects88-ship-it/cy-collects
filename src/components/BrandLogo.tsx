@@ -1,15 +1,16 @@
 import React from "react";
 
 export type BrandLogoSize = "xs" | "sm" | "md" | "lg";
-export type BrandLogoSurface = "dark" | "light";
+export type BrandLogoSurface = "purple" | "dark" | "light";
 
 export interface BrandLogoProps {
   /** Visual size preset. */
   size?: BrandLogoSize;
   /**
    * Background surface the logo sits on:
-   * - "dark" (default): transparent background for purple/dark headers and footers
-   * - "light": subtle brand-purple backing so white lettering stays legible on white cards
+   * - "purple" (default): transparent deep-indigo variant for #7D78A3 brand headers/sidebars
+   * - "dark": transparent original purple variant for dark/charcoal surfaces (e.g. footer)
+   * - "light": brand-purple backing with deep-indigo variant so white lettering stays legible on white cards
    */
   surface?: BrandLogoSurface;
   /** Extra classes on the outer wrapper. */
@@ -18,7 +19,7 @@ export interface BrandLogoProps {
   alt?: string;
 }
 
-const DARK_SIZE_CLASSES: Record<BrandLogoSize, string> = {
+const TRANSPARENT_SIZE_CLASSES: Record<BrandLogoSize, string> = {
   xs: "h-5",
   sm: "h-7",
   md: "h-8",
@@ -37,13 +38,17 @@ const LIGHT_SIZE_CLASSES: Record<BrandLogoSize, string> = {
  */
 export const BrandLogo: React.FC<BrandLogoProps> = ({
   size = "md",
-  surface = "dark",
+  surface = "purple",
   className = "",
   alt = "CY Collects",
 }) => {
-  const logoSrc = `${process.env.PUBLIC_URL || ""}/cy-collects-logo.png`;
+  const filename =
+    surface === "dark" ? "cy-collects-logo.png" : "cy-collects-logo-indigo.png";
+  const logoSrc = `${process.env.PUBLIC_URL || ""}/${filename}`;
   const sizeClass =
-    surface === "light" ? LIGHT_SIZE_CLASSES[size] : DARK_SIZE_CLASSES[size];
+    surface === "light"
+      ? LIGHT_SIZE_CLASSES[size]
+      : TRANSPARENT_SIZE_CLASSES[size];
 
   return (
     <span

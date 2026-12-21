@@ -45,7 +45,7 @@ const Footer: React.FC = () => {
           {/* Brand Section */}
           <div className="lg:col-span-1">
             <Link to="/" aria-label="CY Collects home" className="inline-flex items-center mb-4">
-              <BrandLogo size="lg" />
+              <BrandLogo size="lg" surface="dark" />
             </Link>
             <p className="text-gray-400 mb-6 max-w-sm">
               Your premier destination for authentic Pokemon trading cards and professional card services.
