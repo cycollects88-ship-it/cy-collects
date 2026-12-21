@@ -14,22 +14,25 @@ const HomePage: React.FC = () => {
 
   // Scroll to products when category or search is active
   useEffect(() => {
-    if (categoryParam || searchQuery) {
-      // Small delay to ensure page is rendered
-      setTimeout(() => {
-        const productsSection = document.querySelector("#products-section");
-        if (productsSection) {
-          productsSection.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
-      }, 100);
+    if (!categoryParam && !searchQuery) {
+      return undefined;
     }
+    // Small delay to ensure page is rendered
+    const timer = setTimeout(() => {
+      const productsSection = document.querySelector("#products-section");
+      if (productsSection) {
+        productsSection.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }, 100);
+    // Do not scroll after the page has been left
+    return () => clearTimeout(timer);
   }, [categoryParam, searchQuery]);
 
   return (
     <div>
       <HeroBanner />
       <div id="products-section">
-        <ProductGrid 
+        <ProductGrid
           initialCategory={categoryParam || undefined}
           searchQuery={searchQuery || undefined}
         />

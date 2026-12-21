@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 
 // Import all context providers
@@ -30,6 +30,7 @@ import AdminServicesPage from './admin/pages/ServicesPage';
 import UsersPage from './admin/pages/UsersPage';
 import WantToBuyAdminPage from './admin/pages/WantToBuyPage';
 import OrdersPage from './admin/pages/OrdersPage';
+import BatchesPage from './admin/pages/BatchesPage';
 import OrderCreatePage from './admin/pages/OrderCreatePage';
 import OrderDetailPage from './admin/pages/OrderDetailPage';
 import BatchPackingPage from './admin/pages/BatchPackingPage';
@@ -38,6 +39,12 @@ import StickerPrintPage from './admin/pages/StickerPrintPage';
 import SellerSettingsPage from './admin/pages/SellerSettingsPage';
 import OrderTrackingPage from './pages/OrderTrackingPage';
 import BatchScannerPage from './pages/BatchScannerPage';
+
+// Dev-only motion gallery (AGENT-UX-01). Both branches are statically dead in a
+// production build, so the lazy chunk is never emitted.
+const MotionGalleryPage = process.env.NODE_ENV !== "production"
+  ? React.lazy(() => import("./pages/dev/MotionGalleryPage"))
+  : null;
 
 // Main App component with routing
 function AppContent() {
@@ -49,6 +56,9 @@ function AppContent() {
 
         {/* Public store scanner — no login; batch-scoped only (AGENT-06) */}
         <Route path="/batch/:token" element={<BatchScannerPage />} />
+
+        {/* Dev-only motion gallery (AGENT-UX-01); absent from production builds */}
+        {MotionGalleryPage !== null && <Route path="/dev/motion" element={<Suspense fallback={null}><MotionGalleryPage /></Suspense>} />}
 
         {/* Customer-facing routes */}
         <Route path="/" element={
@@ -147,6 +157,15 @@ function AppContent() {
           <ProtectedRoute>
             <AdminLayout>
               <WantToBuyAdminPage />
+            </AdminLayout>
+          </ProtectedRoute>
+        } />
+
+        {/* Ops — monthly batches (packing / drop entry); same admin login */}
+        <Route path="/admin/batches" element={
+          <ProtectedRoute>
+            <AdminLayout>
+              <BatchesPage />
             </AdminLayout>
           </ProtectedRoute>
         } />

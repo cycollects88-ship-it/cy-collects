@@ -1,15 +1,41 @@
-import React, { useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  AUTH_INPUT_CLASS,
+  AUTH_LINK_CLASS,
+  AUTH_PRIMARY_BUTTON_CLASS,
+} from "../components/auth/authStyles";
+import FieldCheck from "../components/auth/FieldCheck";
+import InlineMessage from "../components/auth/InlineMessage";
+import { ButtonMorph, CheckDraw, EASE_OUT, FadeUp, Stagger, useMotionPreference } from "../components/motion";
+import type { ButtonMorphState } from "../components/motion";
 import { useAuthContext } from "../contexts/AuthContext";
 import { normalizeMalaysiaPhone } from "../ops/phone";
 import { attachGuestOrdersByPhone, describeGuestAttachError } from "../ops/guestAttach";
 import { supabase } from "../utils/supabase-client";
 
+/** Pause between the button check and the success card, so the check is seen. */
+const SUCCESS_CARD_DELAY_MS = 450;
+
+/** Stagger between the success card's next actions (the emotion doc asks for 60ms). */
+const NEXT_ACTION_STAGGER_MS = 60;
+
+/** Loose email shape check used only for the "looks right" tick, never to block submit. */
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** Next-action button classes (44px, press response). */
+const NEXT_ACTION_CLASS =
+  "cy-press flex min-h-touch w-full items-center justify-center rounded-lg border border-cy-brand px-4 py-2.5 text-base font-semibold text-cy-deep hover:bg-cy-brand/10";
+
 /**
- * Registration page — phone is required so guest→account attach can match by phone only.
+ * Registration page. Phone is required so guest to account attach can match by phone only.
+ * Fields answer back with a small check as they become valid; submit is a ButtonMorph;
+ * success swaps the form for a card that draws a check and fades in two next actions.
  */
 const RegisterPage: React.FC = () => {
   const [searchParams] = useSearchParams();
+  const { reduced } = useMotionPreference();
   const fromTracking = searchParams.get("from") === "tracking";
   const trackingCode = searchParams.get("code");
 
@@ -21,11 +47,14 @@ const RegisterPage: React.FC = () => {
     lastName: "",
     phone: "",
   });
-  const [loading, setLoading] = useState(false);
+  const [submitState, setSubmitState] = useState<ButtonMorphState>("idle");
   const [error, setError] = useState<string | null>(null);
+  /** Message for the success card; null while the form is showing. */
+  const [successNote, setSuccessNote] = useState<string | null>(null);
+  const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const successHeadingRef = useRef<HTMLHeadingElement>(null);
 
   const { signUp } = useAuthContext();
-  const navigate = useNavigate();
 
   const softSignupNote = useMemo(() => {
     if (!fromTracking) {
@@ -33,13 +62,29 @@ const RegisterPage: React.FC = () => {
     }
     if (trackingCode !== null && trackingCode.trim().length > 0) {
       return [
-        "After you verify and sign in, past guest orders for this phone (including ",
+        "After you verify and sign in, past orders for this phone (including ",
         trackingCode.trim().toUpperCase(),
-        ") will attach to your account.",
+        ") will show on your account.",
       ].join("");
     }
-    return "After you verify and sign in, past guest orders for this phone will attach to your account.";
+    return "After you verify and sign in, past orders for this phone will show on your account.";
   }, [fromTracking, trackingCode]);
+
+  // Clear the pending success timer if the page unmounts first.
+  useEffect(() => {
+    return () => {
+      if (successTimerRef.current !== null) {
+        clearTimeout(successTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Move focus to the success heading when the card appears (screen readers, keyboards).
+  useEffect(() => {
+    if (successNote !== null) {
+      successHeadingRef.current?.focus();
+    }
+  }, [successNote]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
     setFormData({
@@ -48,27 +93,34 @@ const RegisterPage: React.FC = () => {
     });
   };
 
+  const emailLooksValid = EMAIL_SHAPE.test(formData.email.trim());
+  const phoneLooksValid = normalizeMalaysiaPhone(formData.phone) !== null;
+
   const handleSubmit = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
-    setLoading(true);
+    // A submit that is mid-action must not start a second sign up.
+    if (submitState !== "idle") {
+      return;
+    }
+    setSubmitState("busy");
     setError(null);
 
     if (formData.password !== formData.confirmPassword) {
       setError("Passwords do not match");
-      setLoading(false);
+      setSubmitState("idle");
       return;
     }
 
     if (formData.password.length < 6) {
       setError("Password must be at least 6 characters");
-      setLoading(false);
+      setSubmitState("idle");
       return;
     }
 
     const phoneNormalized = normalizeMalaysiaPhone(formData.phone);
     if (phoneNormalized === null) {
       setError(describeGuestAttachError("invalid_phone"));
-      setLoading(false);
+      setSubmitState("idle");
       return;
     }
 
@@ -81,7 +133,7 @@ const RegisterPage: React.FC = () => {
 
       if (signUpError) {
         setError(signUpError.message);
-        setLoading(false);
+        setSubmitState("idle");
         return;
       }
 
@@ -92,173 +144,232 @@ const RegisterPage: React.FC = () => {
         const attachResult = await attachGuestOrdersByPhone(supabase, phoneNormalized);
         if (!attachResult.ok && attachResult.error === "phone_owned") {
           setError(describeGuestAttachError("phone_owned"));
-          setLoading(false);
+          setSubmitState("idle");
           return;
         }
       }
 
-      const loginMessage = fromTracking
-        ? "Registration successful! Verify your email if asked, then sign in — guest orders for this phone will save to your account."
-        : "Registration successful! Please check your email to verify your account.";
+      const note = fromTracking
+        ? "Verify your email if asked, then sign in. Past orders for this phone will show on your account."
+        : "Please check your email to verify your account, then sign in.";
 
-      navigate("/login", {
-        state: { message: loginMessage },
-      });
+      // Button check first, then the success card.
+      setSubmitState("success");
+      successTimerRef.current = setTimeout(() => {
+        successTimerRef.current = null;
+        setSuccessNote(note);
+      }, SUCCESS_CARD_DELAY_MS);
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "An unexpected error occurred";
-      setError(message);
-    } finally {
-      setLoading(false);
+      console.error("Registration failed:", err);
+      setError("Could not create account. Try again.");
+      setSubmitState("idle");
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8">
+    <div className="min-h-[100dvh] flex items-center justify-center bg-gray-50 py-8 px-4 sm:px-6 sm:py-12 lg:px-8">
+      <div className="max-w-md w-full space-y-6 sm:space-y-8">
         <div>
-          <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
-            Create your account
+          <h2 className="mt-2 text-center text-3xl font-extrabold text-gray-900 sm:mt-6">
+            {successNote === null ? "Create your account" : "Account created"}
           </h2>
-          <p className="mt-2 text-center text-sm text-gray-600">
-            Or{" "}
-            <Link
-              to="/login"
-              className="font-medium text-indigo-600 hover:text-indigo-500"
-            >
-              sign in to your existing account
-            </Link>
-          </p>
-          {softSignupNote !== null ? (
+          {successNote === null ? (
+            <p className="mt-2 text-center text-sm text-gray-600">
+              Or{" "}
+              <Link to="/login" className={`${AUTH_LINK_CLASS} -my-3 inline-block py-3`}>
+                sign in to your existing account
+              </Link>
+            </p>
+          ) : null}
+          {successNote === null && softSignupNote !== null ? (
             <p className="mt-3 rounded-md border border-[#D8D4E8] bg-[#F7F6FB] px-3 py-2 text-left text-sm text-[#5f5a86]">
               {softSignupNote}
             </p>
           ) : null}
         </div>
 
-        <form className="mt-8 space-y-6" onSubmit={(e) => { void handleSubmit(e); }}>
-          {error !== null && (
-            <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-md">
-              {error}
-            </div>
-          )}
-
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="firstName" className="block text-sm font-medium text-gray-700">
-                  First Name
-                </label>
-                <input
-                  id="firstName"
-                  name="firstName"
-                  type="text"
-                  required
-                  className="mt-1 appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-                  placeholder="First name"
-                  value={formData.firstName}
-                  onChange={handleChange}
-                />
-              </div>
-              <div>
-                <label htmlFor="lastName" className="block text-sm font-medium text-gray-700">
-                  Last Name
-                </label>
-                <input
-                  id="lastName"
-                  name="lastName"
-                  type="text"
-                  required
-                  className="mt-1 appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-                  placeholder="Last name"
-                  value={formData.lastName}
-                  onChange={handleChange}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="phone" className="block text-sm font-medium text-gray-700">
-                Malaysian phone
-              </label>
-              <input
-                id="phone"
-                name="phone"
-                type="tel"
-                autoComplete="tel"
-                required
-                className="mt-1 appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-                placeholder="012-3456789"
-                value={formData.phone}
-                onChange={handleChange}
-              />
-              <p className="mt-1 text-xs text-gray-500">
-                Used only to attach past guest orders — match by phone, nothing else.
-              </p>
-            </div>
-
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-700">
-                Email Address
-              </label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                className="mt-1 appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-                placeholder="Email address"
-                value={formData.email}
-                onChange={handleChange}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700">
-                Password
-              </label>
-              <input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="new-password"
-                required
-                className="mt-1 appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-                placeholder="Password (min 6 characters)"
-                value={formData.password}
-                onChange={handleChange}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700">
-                Confirm Password
-              </label>
-              <input
-                id="confirmPassword"
-                name="confirmPassword"
-                type="password"
-                autoComplete="new-password"
-                required
-                className="mt-1 appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-                placeholder="Confirm password"
-                value={formData.confirmPassword}
-                onChange={handleChange}
-              />
-            </div>
-          </div>
-
-          <div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
+        <AnimatePresence mode="wait" initial={false}>
+          {successNote !== null ? (
+            <motion.div
+              key="register-success"
+              initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: reduced ? 0 : 0.2, ease: EASE_OUT }}
+              className="rounded-xl border border-cy-brand/30 bg-white p-6 text-center shadow-sm"
             >
-              {loading ? "Creating account..." : "Create account"}
-            </button>
-          </div>
-        </form>
+              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-cy-brand/10 text-cy-brand">
+                <CheckDraw size={32} strokeWidth={3} play />
+              </span>
+              <h3
+                ref={successHeadingRef}
+                tabIndex={-1}
+                className="mt-4 text-lg font-semibold text-gray-900 focus:outline-none"
+              >
+                You&apos;re in
+              </h3>
+              <p role="status" className="mt-2 text-sm text-gray-600">
+                {successNote}
+              </p>
+              <Stagger staggerMs={NEXT_ACTION_STAGGER_MS} delayMs={200} className="mt-6 space-y-3">
+                <FadeUp>
+                  <Link to="/cart" className={NEXT_ACTION_CLASS}>
+                    Go to cart
+                  </Link>
+                </FadeUp>
+                <FadeUp>
+                  <Link to="/want-to-buy" className={NEXT_ACTION_CLASS}>
+                    Request a Card
+                  </Link>
+                </FadeUp>
+                <FadeUp>
+                  <Link
+                    to="/login"
+                    state={{ message: successNote }}
+                    className={`${AUTH_LINK_CLASS} inline-flex min-h-touch items-center text-sm`}
+                  >
+                    Go to sign in
+                  </Link>
+                </FadeUp>
+              </Stagger>
+            </motion.div>
+          ) : (
+            <motion.form
+              key="register-form"
+              exit={{ opacity: 0 }}
+              transition={{ duration: reduced ? 0 : 0.15, ease: EASE_OUT }}
+              className="mt-6 space-y-5 sm:mt-8"
+              onSubmit={(e) => { void handleSubmit(e); }}
+            >
+              <InlineMessage message={error} tone="error" />
+
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="firstName" className="block text-sm font-medium text-gray-700">
+                      First Name
+                    </label>
+                    <input
+                      id="firstName"
+                      name="firstName"
+                      type="text"
+                      autoComplete="given-name"
+                      required
+                      className={`${AUTH_INPUT_CLASS} mt-1`}
+                      placeholder="First name"
+                      value={formData.firstName}
+                      onChange={handleChange}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="lastName" className="block text-sm font-medium text-gray-700">
+                      Last Name
+                    </label>
+                    <input
+                      id="lastName"
+                      name="lastName"
+                      type="text"
+                      autoComplete="family-name"
+                      required
+                      className={`${AUTH_INPUT_CLASS} mt-1`}
+                      placeholder="Last name"
+                      value={formData.lastName}
+                      onChange={handleChange}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="phone" className="block text-sm font-medium text-gray-700">
+                    Malaysian phone
+                  </label>
+                  <div className="relative mt-1">
+                    <input
+                      id="phone"
+                      name="phone"
+                      type="tel"
+                      autoComplete="tel"
+                      required
+                      className={`${AUTH_INPUT_CLASS} pr-10`}
+                      placeholder="012-3456789"
+                      value={formData.phone}
+                      onChange={handleChange}
+                    />
+                    <FieldCheck show={phoneLooksValid} />
+                  </div>
+                  <p className="mt-1 text-xs text-gray-500">
+                    Use the same number as your order so we can link your history.
+                  </p>
+                </div>
+
+                <div>
+                  <label htmlFor="email" className="block text-sm font-medium text-gray-700">
+                    Email Address
+                  </label>
+                  <div className="relative mt-1">
+                    <input
+                      id="email"
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      className={`${AUTH_INPUT_CLASS} pr-10`}
+                      placeholder="Email address"
+                      value={formData.email}
+                      onChange={handleChange}
+                    />
+                    <FieldCheck show={emailLooksValid} />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="password" className="block text-sm font-medium text-gray-700">
+                    Password
+                  </label>
+                  <input
+                    id="password"
+                    name="password"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    className={`${AUTH_INPUT_CLASS} mt-1`}
+                    placeholder="Password (min 6 characters)"
+                    value={formData.password}
+                    onChange={handleChange}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700">
+                    Confirm Password
+                  </label>
+                  <input
+                    id="confirmPassword"
+                    name="confirmPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    className={`${AUTH_INPUT_CLASS} mt-1`}
+                    placeholder="Confirm password"
+                    value={formData.confirmPassword}
+                    onChange={handleChange}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <ButtonMorph
+                  type="submit"
+                  state={submitState}
+                  idleLabel="Create account"
+                  busyLabel="Creating account"
+                  successLabel="Account created"
+                  onClick={() => undefined}
+                  className={AUTH_PRIMARY_BUTTON_CLASS}
+                />
+              </div>
+            </motion.form>
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );
