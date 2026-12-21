@@ -8,9 +8,9 @@ export interface BrandLogoProps {
   size?: BrandLogoSize;
   /**
    * Background surface the logo sits on:
-   * - "purple" (default): transparent deep-indigo variant for #7D78A3 brand headers/sidebars
-   * - "dark": transparent original purple variant for dark/charcoal surfaces (e.g. footer)
-   * - "light": brand-purple backing with deep-indigo variant so white lettering stays legible on white cards
+   * - "purple" (default): all-white transparent wordmark for #7D78A3 brand headers/sidebars
+   * - "dark": original purple transparent wordmark for dark/charcoal surfaces (e.g. footer)
+   * - "light": all-white wordmark on a brand-purple backing so it stays legible on white cards
    */
   surface?: BrandLogoSurface;
   /** Extra classes on the outer wrapper. */
@@ -43,7 +43,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   alt = "CY Collects",
 }) => {
   const filename =
-    surface === "dark" ? "cy-collects-logo.png" : "cy-collects-logo-indigo.png";
+    surface === "dark" ? "cy-collects-logo.png" : "cy-collects-logo-white.png";
   const logoSrc = `${process.env.PUBLIC_URL || ""}/${filename}`;
   const sizeClass =
     surface === "light"
