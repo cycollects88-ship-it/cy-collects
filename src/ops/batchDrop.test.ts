@@ -4,10 +4,11 @@
 
 import {
   computeBatchFulfillmentProgress,
+  computeDropStage,
   formatReadyPendingLabel,
+  formatUnpackedRolloverNotice,
   isBatchClosedByTimestamp,
   isBatchDerivedClosed,
-  needsUnpackedsWarnGate,
   partitionOrdersForPrepareDrop,
   type DropOrderRow,
 } from "./batchDrop";
@@ -61,8 +62,50 @@ describe("batch fulfillment progress", () => {
   });
 });
 
-describe("prepare drop partition + unpackeds gate", () => {
-  it("splits unpackeds, packed, and already ready", () => {
+describe("unpackeds rollover copy", () => {
+  it("pluralizes and names the next monthly batch without em dashes", () => {
+    expect(formatUnpackedRolloverNotice(3, "JAN27GAL")).toBe(
+      "3 unpacked bags will automatically move to JAN27GAL when you mark ready."
+    );
+    expect(formatUnpackedRolloverNotice(1, "JAN27GAL")).toBe(
+      "1 unpacked bag will automatically move to JAN27GAL when you mark ready."
+    );
+    expect(formatUnpackedRolloverNotice(1, "JAN27GAL")).not.toContain("\u2014");
+  });
+});
+
+describe("drop stage (chip + stepper position)", () => {
+  const stage = (statuses: string[]) =>
+    computeDropStage(
+      computeBatchFulfillmentProgress(
+        "batch-1",
+        statuses.map((status) => ({ status }))
+      )
+    );
+
+  it("is Packing while any bag is still packing", () => {
+    expect(stage(["packing", "packed"])).toEqual({ index: 0, label: "Packing" });
+  });
+
+  it("is Packed when only packed bags wait", () => {
+    expect(stage(["packed", "packed"])).toEqual({ index: 1, label: "Packed" });
+  });
+
+  it("is Partly ready when some are ready and others wait", () => {
+    expect(stage(["ready", "packed"])).toEqual({ index: 1, label: "Partly ready" });
+  });
+
+  it("is Ready when nothing waits", () => {
+    expect(stage(["ready", "collected"])).toEqual({ index: 2, label: "Ready" });
+  });
+
+  it("is Packing for an empty batch", () => {
+    expect(stage([])).toEqual({ index: 0, label: "Packing" });
+  });
+});
+
+describe("prepare drop partition (unpacked auto-rollover)", () => {
+  it("places both confirmed and packing in unpackeds, packed in packedAwaitingReady", () => {
     const partition = partitionOrdersForPrepareDrop([
       row("a", "packing"),
       row("b", "packed"),
@@ -70,19 +113,10 @@ describe("prepare drop partition + unpackeds gate", () => {
       row("d", "collected"),
       row("e", "confirmed"),
     ]);
-    expect(partition.unpackeds.map((o) => o.id)).toEqual(["a"]);
+    expect(partition.unpackeds.map((o) => o.id)).toEqual(["a", "e"]);
     expect(partition.packedAwaitingReady.map((o) => o.id)).toEqual(["b"]);
     expect(partition.alreadyReadyOrBeyond.map((o) => o.id)).toEqual(["c", "d"]);
-    expect(partition.skipped.map((o) => o.id)).toEqual(["e"]);
-    expect(needsUnpackedsWarnGate(partition)).toBe(true);
-  });
-
-  it("does not need warn when no unpackeds", () => {
-    const partition = partitionOrdersForPrepareDrop([
-      row("b", "packed"),
-      row("c", "ready"),
-    ]);
-    expect(needsUnpackedsWarnGate(partition)).toBe(false);
+    expect(partition.skipped).toEqual([]);
   });
 });
 

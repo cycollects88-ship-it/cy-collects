@@ -6,14 +6,14 @@
 /** Seller order list when there are no ops orders yet. */
 export const SELLER_ORDERS_EMPTY = {
   title: "No orders yet",
-  body: "Create a manual order for this month's batch. Weeks in the same month share one batch.",
+  body: "Create your first order for this month.",
   cta: "New order",
 } as const;
 
 /** Packing page when every packing-status order is already packed. */
 export const PACKING_ALL_PACKED = {
   title: "All packing orders are packed",
-  body: "Packed progress is saved. Next: Prepare drop / Mark ready, then Share store link.",
+  body: "Next: Prepare drop, then share the store link with customers.",
 } as const;
 
 /** Packing / drop when the monthly batch id is missing or inaccessible. */

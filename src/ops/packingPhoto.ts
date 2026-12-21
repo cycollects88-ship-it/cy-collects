@@ -23,7 +23,7 @@ export async function uploadPackingPhoto(
   orderCodeHint?: string
 ): Promise<string | null> {
   if (!file.type.startsWith("image/")) {
-    throw new Error("Packing photo must be an image file.");
+    throw new Error("Order photo must be an image file.");
   }
 
   const extensionMatch = /\.([a-zA-Z0-9]+)$/.exec(file.name);

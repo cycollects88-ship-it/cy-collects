@@ -22,7 +22,7 @@ describe("packing progress", () => {
     expect(progress.total).toBe(5);
     expect(progress.packedCount).toBe(3);
     expect(progress.packingCount).toBe(2);
-    expect(progress.label).toBe("Packed 3 of 5 — 2 left");
+    expect(progress.label).toBe("Packed 3 of 5 - 2 left");
   });
 
   it("formats complete batch without left clause", () => {
@@ -42,11 +42,11 @@ describe("sticker identity", () => {
   it("includes brand, order code, batch id, and tracking URL only", () => {
     const sticker = buildStickerIdentity({
       orderCode: "ABC123",
-      monthlyBatchCode: "DEC26TAY",
+      monthlyBatchCode: "DEC26GAL",
     });
     expect(sticker.brandName).toBe("CY Collects");
     expect(sticker.orderCode).toBe("ABC123");
-    expect(sticker.monthlyBatchCode).toBe("DEC26TAY");
+    expect(sticker.monthlyBatchCode).toBe("DEC26GAL");
     expect(sticker.trackingUrl).toBe("https://www.cycollects.com/o/ABC123");
     expect(Object.keys(sticker).sort()).toEqual(
       ["brandName", "monthlyBatchCode", "orderCode", "trackingUrl"].sort()

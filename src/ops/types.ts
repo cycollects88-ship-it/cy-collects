@@ -119,7 +119,7 @@ export const PRODUCTION_SITE_ORIGIN = "https://www.cycollects.com";
 export const DEFAULT_OVERDUE_THRESHOLD_DAYS = 30;
 
 /** Seed store code for Games & Latte, Brunei. */
-export const SEED_STORE_CODE = "TAY";
+export const SEED_STORE_CODE = "GAL";
 
 /** Seed store display name. */
 export const SEED_STORE_NAME = "Games & Latte";

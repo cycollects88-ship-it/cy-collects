@@ -1,18 +1,18 @@
 /**
  * Prepare drop / Mark ready + Share store link helpers (AGENT-04).
  * Ready-at-drop timestamps start the overdue clock (AGENT-07).
- * Unpackeds gate (Q18): warn in UI → Confirm → packing→packed→ready as separate StatusEvents.
+ * Unpacked goods rule (CY decision): any unpacked orders (confirmed / packing)
+ * remaining during Prepare drop are automatically moved to the next month's batch.
  * Batch scanner token lives until all orders collected (not 48h).
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "../database.types";
+import { getNextYearMonth } from "./batchCode";
+import { findOrCreateMonthlyBatch } from "./createOrder";
 import { listUnpackedsInBatch, type PackingOrderRow } from "./packingProgress";
 import { isOrderStatus } from "./statusMachine";
-import {
-  forceAdvanceUnpackedsToReady,
-  transitionOrderStatus,
-} from "./transitionOrderStatus";
+import { transitionOrderStatus } from "./transitionOrderStatus";
 import {
   StatusTransitionError,
   type OrderStatus,
@@ -22,8 +22,9 @@ import { buildBatchScannerUrl } from "./urls";
 
 type OpsSupabaseClient = SupabaseClient<Database>;
 
-/** Note written on StatusEvents when unpackeds are force-advanced during drop. */
-export const UNPACKEDS_DROP_NOTE = "bulk drop with unpackeds confirmed";
+/** Note written on StatusEvents when unpacked orders auto-move to the next batch. */
+export const UNPACKEDS_MOVED_NEXT_BATCH_NOTE =
+  "Auto-moved unpacked order to next batch";
 
 /** Note for packed → ready during Prepare drop. */
 export const PREPARE_DROP_READY_NOTE = "Prepare drop / Mark ready";
@@ -32,6 +33,19 @@ export type DropOrderRow = Pick<
   Tables<"ops_orders">,
   "id" | "code" | "status" | "customer_name" | "created_at" | "monthly_batch_id"
 >;
+
+export interface NextBatchContext {
+  storeId: string;
+  storeCode: string;
+  currentYearMonth: string;
+}
+
+export interface MovedUnpackedOrder {
+  orderId: string;
+  code: string;
+  nextBatchId: string;
+  nextBatchCode: string;
+}
 
 export interface BatchFulfillmentProgress {
   batchId: string;
@@ -56,11 +70,8 @@ export interface PrepareDropPartition {
 }
 
 export interface PrepareDropResult {
-  unpackedsAdvanced: Array<{
-    orderId: string;
-    packingToPacked: TransitionOrderStatusResult;
-    packedToReady: TransitionOrderStatusResult;
-  }>;
+  unpackedsMovedToNextBatch: MovedUnpackedOrder[];
+  nextBatch: { id: string; monthlyBatchCode: string; yearMonth: string } | null;
   packedMarkedReady: TransitionOrderStatusResult[];
   failed: Array<{ orderId: string; message: string }>;
 }
@@ -122,6 +133,53 @@ export function computeBatchFulfillmentProgress(
   };
 }
 
+/** Where a batch sits on the seller's Packing > Packed > Ready path. */
+export interface DropStage {
+  /** 0 = Packing, 1 = Packed (or partly ready), 2 = Ready. Drives the stepper fill. */
+  index: 0 | 1 | 2;
+  /** Short chip text for the stage. */
+  label: string;
+}
+
+/**
+ * Derives the batch stage chip and stepper position from fulfillment counts.
+ * Display only: it never gates a transition.
+ * - 2 Ready: at least one order and nothing left packing or packed.
+ * - 1 Packed: nothing is still packing but packed orders wait, or some orders
+ *   are already ready while others remain ("Partly ready").
+ * - 0 Packing: orders are still being packed.
+ */
+export function computeDropStage(progress: BatchFulfillmentProgress): DropStage {
+  const waiting = progress.packingCount + progress.packedCount;
+  if (progress.total > 0 && waiting === 0) {
+    return { index: 2, label: "Ready" };
+  }
+  if (progress.readyCount > 0 || progress.collectedCount > 0) {
+    return { index: 1, label: "Partly ready" };
+  }
+  if (progress.packingCount === 0 && progress.packedCount > 0) {
+    return { index: 1, label: "Packed" };
+  }
+  return { index: 0, label: "Packing" };
+}
+
+/**
+ * Calm notice for unpacked orders that will auto-move to the next monthly batch.
+ */
+export function formatUnpackedRolloverNotice(
+  count: number,
+  nextBatchCode: string
+): string {
+  const safe = Math.max(0, Math.floor(count));
+  return [
+    String(safe),
+    safe === 1 ? " unpacked bag" : " unpacked bags",
+    " will automatically move to ",
+    nextBatchCode,
+    " when you mark ready.",
+  ].join("");
+}
+
 /**
  * Builds "Ready X / Pending Y" seller copy (month framing, not "today's drop").
  */
@@ -138,8 +196,10 @@ export function formatReadyPendingLabel(
 }
 
 /**
- * Partitions included orders for Prepare drop / unpackeds gate.
- * Unpackeds = still packing; packedAwaitingReady = packed; ready+ skipped.
+ * Partitions orders for Prepare drop:
+ * - unpackeds = confirmed or packing (will auto-move to next monthly batch)
+ * - packedAwaitingReady = packed (will be marked ready)
+ * - alreadyReadyOrBeyond = ready or collected
  */
 export function partitionOrdersForPrepareDrop(
   orders: ReadonlyArray<DropOrderRow>
@@ -154,14 +214,13 @@ export function partitionOrdersForPrepareDrop(
       skipped.push(order);
       continue;
     }
-    if (order.status === "packing") {
+    if (order.status === "packing" || order.status === "confirmed") {
       unpackeds.push(order);
     } else if (order.status === "packed") {
       packedAwaitingReady.push(order);
     } else if (order.status === "ready" || order.status === "collected") {
       alreadyReadyOrBeyond.push(order);
     } else {
-      // confirmed should not appear mid-drop; treat as skip (illegal for drop)
       skipped.push(order);
     }
   }
@@ -172,15 +231,6 @@ export function partitionOrdersForPrepareDrop(
     alreadyReadyOrBeyond,
     skipped,
   };
-}
-
-/**
- * True when Prepare drop / Share must show the unpackeds warn screen.
- */
-export function needsUnpackedsWarnGate(
-  partition: PrepareDropPartition
-): boolean {
-  return partition.unpackeds.length > 0;
 }
 
 /**
@@ -248,44 +298,78 @@ export async function markOrderReadyAtDrop(
 }
 
 /**
- * Runs Prepare drop for included orders after UI confirm (if unpackeds warned).
- * - packing → packed → ready (separate StatusEvents via forceAdvanceUnpackedsToReady)
- * - packed → ready (one StatusEvent + ready_at_drop)
- * Does not change already ready / collected.
+ * Moves unpacked orders to the next calendar month's batch for the same store,
+ * keeping their current unpacked status and logging an audit StatusEvent.
  */
-export async function prepareDropForOrders(
+export async function moveUnpackedOrdersToNextBatch(
   client: OpsSupabaseClient,
   params: {
     orders: ReadonlyArray<DropOrderRow>;
+    nextBatchContext: NextBatchContext;
     actorRef: string | null;
-    /** Caller must set true when unpackeds were shown and confirmed. */
-    unpackedsConfirmed: boolean;
   }
-): Promise<PrepareDropResult> {
-  const partition = partitionOrdersForPrepareDrop(params.orders);
-
-  if (needsUnpackedsWarnGate(partition) && params.unpackedsConfirmed !== true) {
-    throw new StatusTransitionError(
-      "INVALID_INPUT",
-      "Unpackeds remain — show warn screen and Confirm before Prepare drop."
-    );
+): Promise<{
+  moved: MovedUnpackedOrder[];
+  nextBatch: { id: string; monthlyBatchCode: string; yearMonth: string } | null;
+  failed: Array<{ orderId: string; message: string }>;
+}> {
+  if (params.orders.length === 0) {
+    return { moved: [], nextBatch: null, failed: [] };
   }
 
-  const unpackedsAdvanced: PrepareDropResult["unpackedsAdvanced"] = [];
-  const packedMarkedReady: TransitionOrderStatusResult[] = [];
-  const failed: PrepareDropResult["failed"] = [];
+  const nextYearMonth = getNextYearMonth(params.nextBatchContext.currentYearMonth);
+  const nextBatchRow = await findOrCreateMonthlyBatch(client, {
+    storeId: params.nextBatchContext.storeId,
+    storeCode: params.nextBatchContext.storeCode,
+    yearMonth: nextYearMonth,
+    createdBy: params.actorRef,
+  });
 
-  for (const order of partition.unpackeds) {
+  const nextBatch = {
+    id: nextBatchRow.id,
+    monthlyBatchCode: nextBatchRow.monthly_batch_code,
+    yearMonth: nextBatchRow.year_month,
+  };
+
+  const moved: MovedUnpackedOrder[] = [];
+  const failed: Array<{ orderId: string; message: string }> = [];
+
+  for (const order of params.orders) {
     try {
-      const advanced = await forceAdvanceUnpackedsToReady(client, {
+      const nowIso = new Date().toISOString();
+      const { error: updateError } = await client
+        .from("ops_orders")
+        .update({
+          monthly_batch_id: nextBatch.id,
+          updated_at: nowIso,
+        })
+        .eq("id", order.id);
+
+      if (updateError) {
+        failed.push({
+          orderId: order.id,
+          message: updateError.message,
+        });
+        continue;
+      }
+
+      if (isOrderStatus(order.status)) {
+        await client.from("status_events").insert({
+          order_id: order.id,
+          from_status: order.status,
+          to_status: order.status,
+          actor_type: "seller",
+          actor_ref: params.actorRef,
+          note: `${UNPACKEDS_MOVED_NEXT_BATCH_NOTE} (${nextBatch.monthlyBatchCode})`,
+          at: nowIso,
+        });
+      }
+
+      moved.push({
         orderId: order.id,
-        actorRef: params.actorRef,
-        note: UNPACKEDS_DROP_NOTE,
-      });
-      unpackedsAdvanced.push({
-        orderId: order.id,
-        packingToPacked: advanced.packingToPacked,
-        packedToReady: advanced.packedToReady,
+        code: order.code,
+        nextBatchId: nextBatch.id,
+        nextBatchCode: nextBatch.monthlyBatchCode,
       });
     } catch (err) {
       failed.push({
@@ -293,6 +377,47 @@ export async function prepareDropForOrders(
         message: formatDropError(err),
       });
     }
+  }
+
+  return { moved, nextBatch, failed };
+}
+
+/**
+ * Runs Prepare drop:
+ * - packed → ready (StatusEvent + ready_at_drop)
+ * - unpacked (confirmed / packing) → automatically moved to next month's batch
+ * Does not change already ready / collected.
+ */
+export async function prepareDropForOrders(
+  client: OpsSupabaseClient,
+  params: {
+    orders: ReadonlyArray<DropOrderRow>;
+    actorRef: string | null;
+    nextBatchContext?: NextBatchContext;
+  }
+): Promise<PrepareDropResult> {
+  const partition = partitionOrdersForPrepareDrop(params.orders);
+
+  const unpackedsMovedToNextBatch: MovedUnpackedOrder[] = [];
+  let nextBatch: PrepareDropResult["nextBatch"] = null;
+  const packedMarkedReady: TransitionOrderStatusResult[] = [];
+  const failed: PrepareDropResult["failed"] = [];
+
+  if (partition.unpackeds.length > 0) {
+    if (!params.nextBatchContext) {
+      throw new StatusTransitionError(
+        "INVALID_INPUT",
+        "nextBatchContext is required to auto-move unpacked orders to the next batch."
+      );
+    }
+    const rollover = await moveUnpackedOrdersToNextBatch(client, {
+      orders: partition.unpackeds,
+      nextBatchContext: params.nextBatchContext,
+      actorRef: params.actorRef,
+    });
+    unpackedsMovedToNextBatch.push(...rollover.moved);
+    nextBatch = rollover.nextBatch;
+    failed.push(...rollover.failed);
   }
 
   for (const order of partition.packedAwaitingReady) {
@@ -311,23 +436,44 @@ export async function prepareDropForOrders(
     }
   }
 
-  return { unpackedsAdvanced, packedMarkedReady, failed };
+  return { unpackedsMovedToNextBatch, nextBatch, packedMarkedReady, failed };
 }
 
 /**
- * Prepare drop for an entire monthly batch (all packing + packed orders).
- * Uses listUnpackedsInBatch + packed filter; caller handles warn gate.
+ * Prepare drop for an entire monthly batch (marks packed orders ready and
+ * auto-moves any unpacked orders to the next month's batch).
  */
 export async function prepareDropForBatch(
   client: OpsSupabaseClient,
   params: {
     batchId: string;
     actorRef: string | null;
-    unpackedsConfirmed: boolean;
-    /** When set, only these order ids are included; otherwise all packing+packed. */
+    /** When set, only these packed order ids are marked ready; unpackeds still roll over if included. */
     includeOrderIds?: ReadonlyArray<string>;
   }
 ): Promise<PrepareDropResult> {
+  const { data: batchRow, error: batchError } = await client
+    .from("monthly_batches")
+    .select("id, store_id, year_month, stores ( store_code )")
+    .eq("id", params.batchId)
+    .maybeSingle();
+
+  if (batchError || !batchRow) {
+    throw new Error(
+      batchError
+        ? ["Failed to load batch for drop: ", batchError.message].join("")
+        : ["Monthly batch not found: ", params.batchId].join("")
+    );
+  }
+
+  const storesRaw = batchRow.stores;
+  const storeCode =
+    storesRaw !== null &&
+    typeof storesRaw === "object" &&
+    "store_code" in storesRaw
+      ? String(storesRaw.store_code)
+      : "";
+
   const allOrders = await listOrdersInBatchForDrop(client, params.batchId);
   const includeSet =
     params.includeOrderIds === undefined
@@ -338,13 +484,24 @@ export async function prepareDropForBatch(
     if (includeSet !== null && !includeSet.has(order.id)) {
       return false;
     }
-    return order.status === "packing" || order.status === "packed";
+    return (
+      order.status === "confirmed" ||
+      order.status === "packing" ||
+      order.status === "packed"
+    );
   });
 
   return prepareDropForOrders(client, {
     orders: included,
     actorRef: params.actorRef,
-    unpackedsConfirmed: params.unpackedsConfirmed,
+    nextBatchContext:
+      storeCode.length > 0
+        ? {
+            storeId: batchRow.store_id,
+            storeCode,
+            currentYearMonth: batchRow.year_month,
+          }
+        : undefined,
   });
 }
 

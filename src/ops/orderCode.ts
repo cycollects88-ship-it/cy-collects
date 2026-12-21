@@ -1,9 +1,61 @@
 /**
  * Public order code generation for /o/{code}.
- * Opaque, URL-safe; system-generated on create (AGENT-02).
+ * Format: incremental YYYYMM + 4-digit sequence (e.g. 2026120001, 2026120002).
+ * Scanner tokens remain cryptographically random.
  */
 
+import { parseYearMonth } from "./batchCode";
+
 const ORDER_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/**
+ * Builds the 6-digit YYYYMM prefix for incremental order codes.
+ * Example: "2026-12" → "202612"
+ */
+export function buildOrderCodePrefix(yearMonth: string): string {
+  const { year, month } = parseYearMonth(yearMonth);
+  return `${year}${String(month).padStart(2, "0")}`;
+}
+
+/**
+ * Formats an incremental order code for a month and positive sequence number.
+ * Example: formatIncrementalOrderCode("2026-12", 1) → "2026120001"
+ */
+export function formatIncrementalOrderCode(
+  yearMonth: string,
+  sequence: number
+): string {
+  if (!Number.isInteger(sequence) || sequence < 1) {
+    throw new Error("Order code sequence must be a positive integer.");
+  }
+  const prefix = buildOrderCodePrefix(yearMonth);
+  return `${prefix}${String(sequence).padStart(4, "0")}`;
+}
+
+/**
+ * Computes the next incremental order code for `yearMonth` given existing codes
+ * from that month (e.g. ["2026120001", "2026120002"] → "2026120003").
+ */
+export function computeNextIncrementalOrderCode(
+  yearMonth: string,
+  existingCodes: ReadonlyArray<string>
+): string {
+  const prefix = buildOrderCodePrefix(yearMonth);
+  const pattern = new RegExp(`^${prefix}(\\d+)$`);
+  let maxSequence = 0;
+
+  for (const rawCode of existingCodes) {
+    const match = pattern.exec(rawCode.trim());
+    if (match && match[1] !== undefined) {
+      const parsed = Number.parseInt(match[1], 10);
+      if (Number.isFinite(parsed) && parsed > maxSequence) {
+        maxSequence = parsed;
+      }
+    }
+  }
+
+  return formatIncrementalOrderCode(yearMonth, maxSequence + 1);
+}
 
 /**
  * Fills a Uint8Array with cryptographically strong random values when available.

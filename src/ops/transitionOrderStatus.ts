@@ -147,7 +147,7 @@ export async function transitionOrderStatus(
         toStatus,
         "\" but StatusEvent insert failed: ",
         eventError.message,
-        ". Investigate immediately — status and event log must stay in sync.",
+        ". Investigate immediately - status and event log must stay in sync.",
       ].join("")
     );
   }

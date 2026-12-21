@@ -29,7 +29,7 @@ describe("emptyCopy polish", () => {
   });
 
   it("formats closed batch body with monthly batch code", () => {
-    expect(formatBatchLinkClosedBody("DEC26TAY")).toContain("DEC26TAY");
-    expect(formatBatchLinkClosedBody("DEC26TAY")).toMatch(/no longer record/i);
+    expect(formatBatchLinkClosedBody("DEC26GAL")).toContain("DEC26GAL");
+    expect(formatBatchLinkClosedBody("DEC26GAL")).toMatch(/no longer record/i);
   });
 });

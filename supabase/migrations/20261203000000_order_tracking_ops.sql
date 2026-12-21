@@ -3,7 +3,7 @@
 -- Contract: doc/SESSION_ORDER_TRACKING_PLAN.md
 -- Tables: stores, monthly_batches, ops_customers, ops_orders, status_events,
 --         seller_settings
--- Seed: Games & Latte, Brunei (store_code = TAY); overdue_threshold_days = 30
+-- Seed: Games & Latte, Brunei (store_code = GAL); overdue_threshold_days = 30
 -- Apply: paste into Supabase SQL Editor, or `supabase db push` if CLI linked.
 -- =============================================================================
 
@@ -72,8 +72,8 @@ CREATE TABLE IF NOT EXISTS public.stores (
   CONSTRAINT stores_store_code_format CHECK (store_code ~ '^[A-Z0-9]{2,8}$')
 );
 
-COMMENT ON TABLE public.stores IS 'Pickup / collect points. Seed: Games & Latte (TAY).';
-COMMENT ON COLUMN public.stores.store_code IS 'Short code used in monthly_batch_code e.g. TAY → DEC26TAY.';
+COMMENT ON TABLE public.stores IS 'Pickup / collect points. Seed: Games & Latte (GAL).';
+COMMENT ON COLUMN public.stores.store_code IS 'Short code used in monthly_batch_code e.g. GAL → DEC26GAL.';
 
 -- ---------------------------------------------------------------------------
 -- monthly_batches (central ops entity — one per store + sale calendar month)
@@ -100,7 +100,7 @@ CREATE TABLE IF NOT EXISTS public.monthly_batches (
 );
 
 COMMENT ON TABLE public.monthly_batches IS 'One batch per store + sale calendar month; weeks share the same batch.';
-COMMENT ON COLUMN public.monthly_batches.monthly_batch_code IS 'Public id on sticker/UI: {MON}{YY}{STORECODE} e.g. DEC26TAY.';
+COMMENT ON COLUMN public.monthly_batches.monthly_batch_code IS 'Public id on sticker/UI: {MON}{YY}{STORECODE} e.g. DEC26GAL.';
 COMMENT ON COLUMN public.monthly_batches.scanner_token IS 'Unguessable token for /batch/{token}; batch-scoped only.';
 COMMENT ON COLUMN public.monthly_batches.closed_at IS 'Set when all orders collected; link becomes dead thereafter.';
 
@@ -220,11 +220,11 @@ CREATE INDEX IF NOT EXISTS status_events_at_idx ON public.status_events (at);
 CREATE INDEX IF NOT EXISTS status_events_order_at_idx ON public.status_events (order_id, at);
 
 -- ---------------------------------------------------------------------------
--- Seed: Games & Latte, Brunei (TAY) + default seller_settings
+-- Seed: Games & Latte, Brunei (GAL) + default seller_settings
 -- ---------------------------------------------------------------------------
 
 INSERT INTO public.stores (name, store_code, location, country, active)
-VALUES ('Games & Latte', 'TAY', 'Brunei', 'Brunei', true)
+VALUES ('Games & Latte', 'GAL', 'Brunei', 'Brunei', true)
 ON CONFLICT (store_code) DO NOTHING;
 
 INSERT INTO public.seller_settings (overdue_threshold_days, collect_confirm_mode)

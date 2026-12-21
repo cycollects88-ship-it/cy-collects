@@ -29,7 +29,65 @@ import {
 type OpsSupabaseClient = SupabaseClient<Database>;
 
 /** Simple store success copy — NOT branded thank-you / no handwriting. */
-export const STORE_COLLECT_SUCCESS_MESSAGE = "Handoff recorded — Collected.";
+export const STORE_COLLECT_SUCCESS_MESSAGE = "Collected - done";
+
+/** Length of the "Next scan" auto-return countdown after a collect (ms). */
+export const STORE_AUTO_RETURN_MS = 3000;
+
+/**
+ * Ignore a camera re-detect of the same payload that just failed for this long
+ * (ms), so a code left in view does not re-buzz or flicker the message.
+ */
+export const STORE_REPEAT_FAIL_SUPPRESS_MS = 6000;
+
+/**
+ * Computes the auto-return countdown state from elapsed time.
+ * Pure so it can be unit tested without timers.
+ *
+ * @param elapsedMs - Milliseconds since the countdown started (negative or NaN clamps to 0).
+ * @param totalMs - Total countdown length in ms (non-positive means already finished).
+ * @returns Fraction elapsed 0..1, whole seconds left (rounded up), and a done flag.
+ */
+export function computeAutoReturnState(
+  elapsedMs: number,
+  totalMs: number
+): { fraction: number; secondsLeft: number; done: boolean } {
+  // Guard against bad input: a non-positive total is treated as instantly done.
+  if (!Number.isFinite(totalMs) || totalMs <= 0) {
+    return { fraction: 1, secondsLeft: 0, done: true };
+  }
+  const safeElapsed = Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs) : 0;
+  const fraction = Math.min(1, safeElapsed / totalMs);
+  const remainingMs = Math.max(0, totalMs - safeElapsed);
+  return {
+    fraction,
+    secondsLeft: Math.ceil(remainingMs / 1000),
+    done: fraction >= 1,
+  };
+}
+
+/**
+ * True when a camera re-detect should be skipped because the very same payload
+ * failed a moment ago (code still in front of the lens).
+ *
+ * @param lastFail - The last failed payload and its timestamp, or null.
+ * @param raw - The newly detected payload.
+ * @param nowMs - Current time in ms.
+ */
+export function shouldSuppressRepeatFailure(
+  lastFail: { raw: string; at: number } | null,
+  raw: string,
+  nowMs: number
+): boolean {
+  if (lastFail === null) {
+    return false;
+  }
+  return lastFail.raw === raw && nowMs - lastFail.at < STORE_REPEAT_FAIL_SUPPRESS_MS;
+}
+
+/** Shown when the monthly link is closed (scan or confirm refused). */
+export const BATCH_CLOSED_SCAN_MESSAGE =
+  "This month's link is closed - ask CY for a new one";
 
 /** Note written on StatusEvent by confirm RPC (mirrored for tests / docs). */
 export const STORE_CONFIRM_NOTE = "Store Confirm handoff";
@@ -243,7 +301,7 @@ export function describeBatchScanError(error: BatchScanLookupError): string {
 export function describeBatchCollectError(result: Extract<BatchCollectResult, { ok: false }>): string {
   switch (result.error) {
     case "batch_closed":
-      return "This month's batch link is closed — all orders are collected.";
+      return BATCH_CLOSED_SCAN_MESSAGE;
     case "already_collected":
       return "This order is already collected.";
     case "not_ready":
@@ -251,7 +309,7 @@ export function describeBatchCollectError(result: Extract<BatchCollectResult, { 
     case "wrong_batch":
       return "This order is not in this month's batch.";
     case "customer_confirm_required":
-      return "Customer packing-photo confirm is required before collect (both-required mode).";
+      return "Ask the customer to confirm their order photo on the tracking link first.";
     case "not_found":
       return "Order not found.";
     case "invalid_token":

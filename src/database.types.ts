@@ -60,18 +60,21 @@ export type Database = {
         Row: {
           active: boolean | null
           created_at: string
+          deleted_at: string | null
           id: string
           name: string | null
         }
         Insert: {
           active?: boolean | null
           created_at?: string
+          deleted_at?: string | null
           id?: string
           name?: string | null
         }
         Update: {
           active?: boolean | null
           created_at?: string
+          deleted_at?: string | null
           id?: string
           name?: string | null
         }
@@ -82,6 +85,7 @@ export type Database = {
           category_id: string | null
           condition: string | null
           created_at: string
+          deleted_at: string | null
           id: string
           media_url_back: string | null
           media_url_front: string | null
@@ -92,6 +96,7 @@ export type Database = {
           category_id?: string | null
           condition?: string | null
           created_at?: string
+          deleted_at?: string | null
           id?: string
           media_url_back?: string | null
           media_url_front?: string | null
@@ -102,6 +107,7 @@ export type Database = {
           category_id?: string | null
           condition?: string | null
           created_at?: string
+          deleted_at?: string | null
           id?: string
           media_url_back?: string | null
           media_url_front?: string | null
@@ -121,6 +127,7 @@ export type Database = {
       services: {
         Row: {
           created_at: string
+          deleted_at: string | null
           id: string
           media_url: string | null
           name: string | null
@@ -128,6 +135,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          deleted_at?: string | null
           id?: string
           media_url?: string | null
           name?: string | null
@@ -135,6 +143,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          deleted_at?: string | null
           id?: string
           media_url?: string | null
           name?: string | null

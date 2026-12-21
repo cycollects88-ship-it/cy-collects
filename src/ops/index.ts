@@ -6,11 +6,18 @@
 export {
   buildMonthlyBatchCode,
   buildMonthlyBatchCodeFromDate,
+  getNextYearMonth,
   parseYearMonth,
   toYearMonth,
 } from "./batchCode";
 
-export { generateOrderCode, generateScannerToken } from "./orderCode";
+export {
+  buildOrderCodePrefix,
+  computeNextIncrementalOrderCode,
+  formatIncrementalOrderCode,
+  generateOrderCode,
+  generateScannerToken,
+} from "./orderCode";
 
 export {
   assertLegalTransition,
@@ -117,14 +124,15 @@ export type { StickerIdentity, StickerPrintScope } from "./sticker";
 export { buildQrDataUrl } from "./qrDataUrl";
 
 export {
-  UNPACKEDS_DROP_NOTE,
+  UNPACKEDS_MOVED_NEXT_BATCH_NOTE,
   PREPARE_DROP_READY_NOTE,
   computeBatchFulfillmentProgress,
   formatReadyPendingLabel,
+  formatUnpackedRolloverNotice,
   partitionOrdersForPrepareDrop,
-  needsUnpackedsWarnGate,
   listOrdersInBatchForDrop,
   markOrderReadyAtDrop,
+  moveUnpackedOrdersToNextBatch,
   prepareDropForOrders,
   prepareDropForBatch,
   loadUnpackedsForDropGate,
@@ -137,6 +145,8 @@ export {
 
 export type {
   DropOrderRow,
+  NextBatchContext,
+  MovedUnpackedOrder,
   BatchFulfillmentProgress,
   PrepareDropPartition,
   PrepareDropResult,

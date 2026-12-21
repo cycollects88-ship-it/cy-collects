@@ -75,7 +75,7 @@ export function describeGuestAttachError(error: GuestAttachError): string {
     case "invalid_phone":
       return "Enter a valid Malaysian mobile (e.g. 012-3456789 or +60123456789).";
     case "phone_owned":
-      return "That phone is already linked to another account. Use the phone from your guest orders.";
+      return "That phone is on another account. Use the number from your order.";
     default:
       return "Could not link past orders by phone. Try again.";
   }

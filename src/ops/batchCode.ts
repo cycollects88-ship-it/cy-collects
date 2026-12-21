@@ -1,6 +1,6 @@
 /**
  * Monthly batch identifier helpers.
- * Format locked: {MON}{YY}{STORECODE} e.g. DEC26TAY
+ * Format locked: {MON}{YY}{STORECODE} e.g. DEC26GAL
  */
 
 const MONTH_ABBREVIATIONS = [
@@ -50,10 +50,10 @@ export function parseYearMonth(yearMonth: string): { year: number; month: number
 
 /**
  * Builds the public monthly batch code from a sale calendar month and store code.
- * Example: buildMonthlyBatchCode("2026-12", "TAY") → "DEC26TAY"
+ * Example: buildMonthlyBatchCode("2026-12", "GAL") → "DEC26GAL"
  *
  * @param yearMonth - Sale calendar month as YYYY-MM (not a week key)
- * @param storeCode - Short store code e.g. TAY (uppercase alphanumerics)
+ * @param storeCode - Short store code e.g. GAL (uppercase alphanumerics)
  */
 export function buildMonthlyBatchCode(yearMonth: string, storeCode: string): string {
   const trimmedCode = storeCode.trim().toUpperCase();
@@ -91,6 +91,17 @@ export function toYearMonth(date: Date, useUtc = true): string {
   const monthIndex = useUtc ? date.getUTCMonth() : date.getMonth();
   const month = String(monthIndex + 1).padStart(2, "0");
   return `${year}-${month}`;
+}
+
+/**
+ * Returns the next calendar month key `YYYY-MM` after `yearMonth`.
+ * Example: getNextYearMonth("2026-12") → "2027-01"
+ */
+export function getNextYearMonth(yearMonth: string): string {
+  const { year, month } = parseYearMonth(yearMonth);
+  const nextYear = month === 12 ? year + 1 : year;
+  const nextMonth = month === 12 ? 1 : month + 1;
+  return `${nextYear}-${String(nextMonth).padStart(2, "0")}`;
 }
 
 /**

@@ -3,7 +3,16 @@
  * Run: npx react-scripts test --watchAll=false --testPathPattern=statusMachine
  */
 
-import { buildMonthlyBatchCode, toYearMonth } from "./batchCode";
+import {
+  buildMonthlyBatchCode,
+  getNextYearMonth,
+  toYearMonth,
+} from "./batchCode";
+import {
+  buildOrderCodePrefix,
+  computeNextIncrementalOrderCode,
+  formatIncrementalOrderCode,
+} from "./orderCode";
 import {
   describeIllegalTransition,
   getNextStatus,
@@ -36,13 +45,43 @@ describe("ops status machine", () => {
 });
 
 describe("monthly batch code", () => {
-  it("builds DEC26TAY-style codes", () => {
-    expect(buildMonthlyBatchCode("2026-12", "TAY")).toBe("DEC26TAY");
-    expect(buildMonthlyBatchCode("2026-01", "TAY")).toBe("JAN26TAY");
+  it("builds DEC26GAL-style codes", () => {
+    expect(buildMonthlyBatchCode("2026-12", "GAL")).toBe("DEC26GAL");
+    expect(buildMonthlyBatchCode("2026-01", "GAL")).toBe("JAN26GAL");
   });
 
   it("builds year_month from Date (UTC)", () => {
     expect(toYearMonth(new Date(Date.UTC(2026, 11, 15)))).toBe("2026-12");
+  });
+
+  it("advances year_month across normal and year-end boundaries", () => {
+    expect(getNextYearMonth("2026-01")).toBe("2026-02");
+    expect(getNextYearMonth("2026-11")).toBe("2026-12");
+    expect(getNextYearMonth("2026-12")).toBe("2027-01");
+  });
+});
+
+describe("incremental order codes", () => {
+  it("builds YYYYMM prefix and zero-padded 4-digit codes", () => {
+    expect(buildOrderCodePrefix("2026-12")).toBe("202612");
+    expect(formatIncrementalOrderCode("2026-12", 1)).toBe("2026120001");
+    expect(formatIncrementalOrderCode("2026-12", 2)).toBe("2026120002");
+    expect(formatIncrementalOrderCode("2026-12", 42)).toBe("2026120042");
+  });
+
+  it("computes the next incremental code from existing month codes", () => {
+    expect(computeNextIncrementalOrderCode("2026-12", [])).toBe("2026120001");
+    expect(
+      computeNextIncrementalOrderCode("2026-12", ["2026120001", "2026120002"])
+    ).toBe("2026120003");
+    expect(
+      computeNextIncrementalOrderCode("2026-12", [
+        "CYDEMO01",
+        "2026120009",
+        "2026120002",
+        "2026110099",
+      ])
+    ).toBe("2026120010");
   });
 });
 

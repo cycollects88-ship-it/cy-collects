@@ -7,17 +7,20 @@ import { isOrderStatus } from "./statusMachine";
 import { ORDER_STATUS_CUSTOMER_LABELS } from "./types";
 
 describe("public tracking helpers", () => {
-  it("formats pickup location with store + place + country", () => {
+  it("formats pickup location as at event or [store name] (after event)", () => {
     expect(
       formatPickupLocation("Games & Latte", "Bandar Seri Begawan", "Brunei")
-    ).toBe("Games & Latte · Bandar Seri Begawan · Brunei");
+    ).toBe("At event or Games & Latte (after event)");
+    expect(formatPickupLocation("Games & Latte", null, "Brunei")).toBe(
+      "At event or Games & Latte (after event)"
+    );
+    expect(formatPickupLocation("  Games & Latte  ", "  ", null)).toBe(
+      "At event or Games & Latte (after event)"
+    );
   });
 
-  it("omits empty location fragments", () => {
-    expect(formatPickupLocation("Games & Latte", null, "Brunei")).toBe(
-      "Games & Latte · Brunei"
-    );
-    expect(formatPickupLocation("Games & Latte", "  ", null)).toBe("Games & Latte");
+  it("falls back cleanly when store name is empty", () => {
+    expect(formatPickupLocation("   ", null, null)).toBe("At event");
   });
 
   it("exposes honest Packed customer label", () => {

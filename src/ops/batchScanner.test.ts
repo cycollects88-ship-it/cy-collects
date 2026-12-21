@@ -3,13 +3,18 @@
  */
 
 import {
+  BATCH_CLOSED_SCAN_MESSAGE,
   canConfirmStoreCollect,
+  computeAutoReturnState,
   describeBatchCollectError,
   describeBatchScanError,
   extractOrderCodeFromScan,
   formatYearMonthLabel,
   isScannerBatchClosed,
+  shouldSuppressRepeatFailure,
+  STORE_AUTO_RETURN_MS,
   STORE_COLLECT_SUCCESS_MESSAGE,
+  STORE_REPEAT_FAIL_SUPPRESS_MS,
   type BatchScannerBatch,
   type BatchScannerOrder,
 } from "./batchScanner";
@@ -25,7 +30,7 @@ function sampleOrder(
     customerName: "Ahmad",
     customerPhone: "60123456789",
     packingPhotoRef: "https://example.com/photo.jpg",
-    monthlyBatchCode: "DEC26TAY",
+    monthlyBatchCode: "DEC26GAL",
     yearMonth: "2026-12",
     storeName: "Games & Latte",
     storeLocation: "Bandar Seri Begawan",
@@ -43,13 +48,13 @@ function sampleBatch(
 ): BatchScannerBatch {
   return {
     batchId: "batch-1",
-    monthlyBatchCode: "DEC26TAY",
+    monthlyBatchCode: "DEC26GAL",
     yearMonth: "2026-12",
     closedAt: null,
     isClosed: false,
     allCollected: false,
     storeName: "Games & Latte",
-    storeCode: "TAY",
+    storeCode: "GAL",
     storeLocation: "Bandar Seri Begawan",
     storeCountry: "Brunei",
     totalCount: 3,
@@ -112,7 +117,7 @@ describe("store confirm gates + copy", () => {
   });
 
   it("keeps store success simple (no branded thank-you)", () => {
-    expect(STORE_COLLECT_SUCCESS_MESSAGE).toBe("Handoff recorded — Collected.");
+    expect(STORE_COLLECT_SUCCESS_MESSAGE).toBe("Collected - done");
     expect(STORE_COLLECT_SUCCESS_MESSAGE.toLowerCase()).not.toContain("thank you");
   });
 
@@ -121,5 +126,52 @@ describe("store confirm gates + copy", () => {
     expect(describeBatchCollectError({ ok: false, error: "batch_closed" })).toContain(
       "closed"
     );
+  });
+
+  it("keeps U+2014 out of store-facing copy", () => {
+    const emDash = String.fromCharCode(0x2014);
+    const messages: string[] = [
+      STORE_COLLECT_SUCCESS_MESSAGE,
+      BATCH_CLOSED_SCAN_MESSAGE,
+      describeBatchCollectError({ ok: false, error: "batch_closed" }),
+      describeBatchCollectError({ ok: false, error: "customer_confirm_required" }),
+      describeBatchScanError("unknown"),
+    ];
+    for (const message of messages) {
+      expect(message.includes(emDash)).toBe(false);
+    }
+  });
+
+  it("computes the auto-return countdown", () => {
+    expect(computeAutoReturnState(0, STORE_AUTO_RETURN_MS)).toEqual({
+      fraction: 0,
+      secondsLeft: 3,
+      done: false,
+    });
+    expect(computeAutoReturnState(1500, STORE_AUTO_RETURN_MS)).toEqual({
+      fraction: 0.5,
+      secondsLeft: 2,
+      done: false,
+    });
+    expect(computeAutoReturnState(3000, STORE_AUTO_RETURN_MS).done).toBe(true);
+    expect(computeAutoReturnState(9999, STORE_AUTO_RETURN_MS)).toEqual({
+      fraction: 1,
+      secondsLeft: 0,
+      done: true,
+    });
+    // Bad input never throws or goes negative.
+    expect(computeAutoReturnState(Number.NaN, STORE_AUTO_RETURN_MS).fraction).toBe(0);
+    expect(computeAutoReturnState(-50, STORE_AUTO_RETURN_MS).fraction).toBe(0);
+    expect(computeAutoReturnState(10, 0).done).toBe(true);
+  });
+
+  it("suppresses a repeat failure of the same payload only briefly", () => {
+    const lastFail = { raw: "BAD1", at: 1000 };
+    expect(shouldSuppressRepeatFailure(null, "BAD1", 1500)).toBe(false);
+    expect(shouldSuppressRepeatFailure(lastFail, "BAD1", 2000)).toBe(true);
+    expect(shouldSuppressRepeatFailure(lastFail, "OTHER", 2000)).toBe(false);
+    expect(
+      shouldSuppressRepeatFailure(lastFail, "BAD1", 1000 + STORE_REPEAT_FAIL_SUPPRESS_MS)
+    ).toBe(false);
   });
 });

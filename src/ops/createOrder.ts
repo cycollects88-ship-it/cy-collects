@@ -12,7 +12,11 @@ import {
   buildMonthlyBatchCode,
   toYearMonth,
 } from "./batchCode";
-import { generateOrderCode, generateScannerToken } from "./orderCode";
+import {
+  buildOrderCodePrefix,
+  computeNextIncrementalOrderCode,
+  generateScannerToken,
+} from "./orderCode";
 import { normalizeMalaysiaPhone } from "./phone";
 import { advanceNewOrderIntoPackingQueue } from "./transitionOrderStatus";
 import { buildTrackingUrl } from "./urls";
@@ -116,7 +120,7 @@ export async function findOrCreateMonthlyBatch(
     storeId: string;
     storeCode: string;
     yearMonth: string;
-    createdBy: string;
+    createdBy: string | null;
   }
 ): Promise<MonthlyBatchRow> {
   const { data: existing, error: lookupError } = await client
@@ -171,6 +175,30 @@ export async function findOrCreateMonthlyBatch(
 }
 
 /**
+ * Looks up existing incremental order codes for `yearMonth` and returns the next
+ * sequential code (e.g. 2026120001, 2026120002, ...).
+ */
+async function nextIncrementalOrderCodeForMonth(
+  client: OpsSupabaseClient,
+  yearMonth: string
+): Promise<string> {
+  const prefix = buildOrderCodePrefix(yearMonth);
+  const { data, error } = await client
+    .from("ops_orders")
+    .select("code")
+    .like("code", `${prefix}%`)
+    .order("code", { ascending: false })
+    .limit(50);
+
+  if (error) {
+    throw new Error(["Order code sequence lookup failed: ", error.message].join(""));
+  }
+
+  const existingCodes = Array.isArray(data) ? data.map((row) => row.code) : [];
+  return computeNextIncrementalOrderCode(yearMonth, existingCodes);
+}
+
+/**
  * Creates a manual ops order: confirmed → packing (via status helper), no line items.
  */
 export async function createManualOrder(
@@ -220,50 +248,50 @@ export async function createManualOrder(
     createdBy: input.createdBy,
   });
 
-  let code = generateOrderCode(6);
-  let attempts = 0;
-  while (attempts < 8) {
-    const { data: clash } = await client
+  const nowIso = new Date().toISOString();
+  let order: OpsOrderRow | null = null;
+  let lastOrderErrorMessage = "no row returned";
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const code = await nextIncrementalOrderCodeForMonth(client, yearMonth);
+    const { data: inserted, error: orderError } = await client
       .from("ops_orders")
-      .select("id")
-      .eq("code", code)
+      .insert({
+        code,
+        tracking_key: code,
+        customer_id: customer.id,
+        customer_name: name,
+        customer_phone: phoneNormalized,
+        store_id: store.id,
+        monthly_batch_id: batch.id,
+        status: "confirmed",
+        packing_photo_ref: input.packingPhotoRef ?? null,
+        notes: input.notes && input.notes.trim().length > 0 ? input.notes.trim() : null,
+        source: "manual",
+        created_by: input.createdBy,
+        created_at: nowIso,
+        updated_at: nowIso,
+      })
+      .select("*")
       .maybeSingle();
-    if (!clash) {
+
+    if (!orderError && inserted) {
+      order = inserted;
       break;
     }
-    code = generateOrderCode(6);
-    attempts += 1;
+
+    lastOrderErrorMessage = orderError ? orderError.message : "no row returned";
+    const isUniqueClash =
+      orderError !== null &&
+      (orderError.code === "23505" ||
+        orderError.message.toLowerCase().includes("duplicate key"));
+    if (!isUniqueClash) {
+      break;
+    }
   }
 
-  const nowIso = new Date().toISOString();
-  const { data: order, error: orderError } = await client
-    .from("ops_orders")
-    .insert({
-      code,
-      tracking_key: code,
-      customer_id: customer.id,
-      customer_name: name,
-      customer_phone: phoneNormalized,
-      store_id: store.id,
-      monthly_batch_id: batch.id,
-      status: "confirmed",
-      packing_photo_ref: input.packingPhotoRef ?? null,
-      notes: input.notes && input.notes.trim().length > 0 ? input.notes.trim() : null,
-      source: "manual",
-      created_by: input.createdBy,
-      created_at: nowIso,
-      updated_at: nowIso,
-    })
-    .select("*")
-    .maybeSingle();
-
-  if (orderError || !order) {
-    throw new Error(
-      [
-        "Order create failed: ",
-        orderError ? orderError.message : "no row returned",
-      ].join("")
-    );
+  if (!order) {
+    throw new Error(["Order create failed: ", lastOrderErrorMessage].join(""));
   }
 
   const { error: bootstrapEventError } = await client.from("status_events").insert({

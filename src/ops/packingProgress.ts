@@ -70,7 +70,7 @@ export function formatPackedProgressLabel(
     String(safePacked),
     " of ",
     String(safeTotal),
-    " — ",
+    " - ",
     String(left),
     " left",
   ].join("");

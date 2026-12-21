@@ -207,21 +207,19 @@ export async function recordCustomerPackingPhotoConfirm(
 }
 
 /**
- * Formats pickup location for customer display (store name + optional place).
+ * Formats pickup location for customer display:
+ * "At event or [store name] (after event)".
  */
 export function formatPickupLocation(
   storeName: string,
-  storeLocation: string | null,
-  storeCountry: string | null
+  _storeLocation: string | null = null,
+  _storeCountry: string | null = null
 ): string {
-  const parts: string[] = [storeName];
-  if (storeLocation !== null && storeLocation.trim().length > 0) {
-    parts.push(storeLocation.trim());
+  const trimmedStore = storeName.trim();
+  if (trimmedStore.length === 0) {
+    return "At event";
   }
-  if (storeCountry !== null && storeCountry.trim().length > 0) {
-    parts.push(storeCountry.trim());
-  }
-  return parts.join(" · ");
+  return ["At event or ", trimmedStore, " (after event)"].join("");
 }
 
 /**
