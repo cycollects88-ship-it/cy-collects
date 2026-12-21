@@ -30,3 +30,9 @@ supabase/.temp/
 
 # Local Cursor MCP config (machine-specific)
 .cursor/mcp.json
+
+# Local Cursor editor settings
+.cursor/settings.json
+
+# Local scratch scripts
+tmp/
