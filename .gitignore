@@ -24,3 +24,9 @@ yarn-error.log*
 
 /src/flowbite-theme.ts
 .qodo
+
+# Supabase CLI local cache
+supabase/.temp/
+
+# Local Cursor MCP config (machine-specific)
+.cursor/mcp.json
