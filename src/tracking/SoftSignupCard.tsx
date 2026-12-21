@@ -1,16 +1,21 @@
 /**
- * Soft signup card A — dismissible “create account / save orders?” (non-blocking).
+ * Soft signup card A: dismissible "create account / save orders?" (non-blocking).
  * Wires to /register with tracking context; phone attach on signup is AGENT-08.
+ *
+ * Arrival (AGENT-UX-04): a calm slide up and fade, no bounce. All tap targets
+ * are at least 44px. Dismissal behavior and storage key are unchanged.
  */
 
 import React from "react";
+import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
+import { EASE_OUT, TRANSITION_INSTANT, useMotionPreference } from "../components/motion";
 import { buildSoftSignupRegisterPath } from "../ops/guestAttach";
 import { CY_BRAND } from "./brand";
 
 export interface SoftSignupCardProps {
   onDismiss: () => void;
-  /** Optional tracking order code — returned to register as soft-signup context. */
+  /** Optional tracking order code, returned to register as soft-signup context. */
   orderCode?: string;
 }
 
@@ -19,12 +24,13 @@ export interface SoftSignupCardProps {
  */
 export function SoftSignupCard(props: SoftSignupCardProps): React.ReactElement {
   const { onDismiss, orderCode } = props;
+  const { reduced } = useMotionPreference();
   const registerPath = buildSoftSignupRegisterPath(
     orderCode !== undefined && orderCode.trim().length > 0 ? orderCode : null
   );
 
   return (
-    <aside
+    <motion.aside
       className="rounded-2xl border px-4 py-4 sm:px-5"
       style={{
         borderColor: "#D8D4E8",
@@ -33,9 +39,12 @@ export function SoftSignupCard(props: SoftSignupCardProps): React.ReactElement {
         fontFamily: "\"Outfit\", sans-serif",
       }}
       aria-label="Create account"
+      initial={reduced ? false : { opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={reduced ? TRANSITION_INSTANT : { duration: 0.5, ease: EASE_OUT }}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
           <p
             className="text-sm font-semibold"
             style={{ color: CY_BRAND.ink, fontFamily: "\"Syne\", sans-serif" }}
@@ -49,7 +58,7 @@ export function SoftSignupCard(props: SoftSignupCardProps): React.ReactElement {
           <div className="mt-3 flex flex-wrap gap-2">
             <Link
               to={registerPath}
-              className="inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-white transition-colors"
+              className="cy-press inline-flex min-h-touch items-center justify-center rounded-lg px-4 text-sm font-medium text-white transition-colors"
               style={{ backgroundColor: CY_BRAND.brand }}
             >
               Create account
@@ -57,7 +66,7 @@ export function SoftSignupCard(props: SoftSignupCardProps): React.ReactElement {
             <button
               type="button"
               onClick={onDismiss}
-              className="inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium transition-colors"
+              className="cy-press inline-flex min-h-touch items-center justify-center rounded-lg px-4 text-sm font-medium transition-colors"
               style={{ color: CY_BRAND.brandDeep, backgroundColor: "transparent" }}
             >
               Not now
@@ -67,13 +76,13 @@ export function SoftSignupCard(props: SoftSignupCardProps): React.ReactElement {
         <button
           type="button"
           onClick={onDismiss}
-          className="shrink-0 rounded-md p-1 text-sm"
+          className="cy-press inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-md text-sm"
           style={{ color: CY_BRAND.muted }}
           aria-label="Dismiss create account card"
         >
           ✕
         </button>
       </div>
-    </aside>
+    </motion.aside>
   );
 }

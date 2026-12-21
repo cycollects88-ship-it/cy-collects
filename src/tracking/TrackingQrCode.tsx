@@ -1,11 +1,14 @@
 /**
- * Large QR for Ready pickup — encodes absolute tracking URL.
+ * Large QR for Ready pickup. Encodes the absolute tracking URL.
  * Reuses AGENT-03 buildQrDataUrl helper (same qrcode dependency).
+ *
+ * AGENT-UX-04: the box is reserved while the code is generated (skeleton, not a
+ * spinner) and the image never overflows a 320px card (max-w-full, h-auto).
  */
 
 import React, { useEffect, useState } from "react";
+import { Skeleton } from "../components/motion";
 import { buildQrDataUrl } from "../ops/qrDataUrl";
-import { CY_BRAND } from "./brand";
 
 export interface TrackingQrCodeProps {
   /** Absolute https://www.cycollects.com/o/{code} URL */
@@ -66,15 +69,12 @@ export function TrackingQrCode(props: TrackingQrCodeProps): React.ReactElement {
   if (dataUrl === null) {
     return (
       <div
-        className="mx-auto flex items-center justify-center rounded-xl bg-white"
-        style={{ width: size, height: size }}
+        className="mx-auto max-w-full"
+        style={{ width: size, aspectRatio: "1 / 1" }}
         aria-busy="true"
         aria-label="Generating QR code"
       >
-        <div
-          className="h-8 w-8 animate-spin rounded-full border-2 border-b-transparent"
-          style={{ borderColor: CY_BRAND.brand, borderBottomColor: "transparent" }}
-        />
+        <Skeleton className="h-full w-full rounded-xl" />
       </div>
     );
   }
@@ -85,7 +85,7 @@ export function TrackingQrCode(props: TrackingQrCodeProps): React.ReactElement {
       alt={["QR code for order ", orderCode].join("")}
       width={size}
       height={size}
-      className="mx-auto rounded-xl bg-white shadow-sm"
+      className="mx-auto h-auto max-w-full rounded-xl bg-white shadow-sm"
     />
   );
 }

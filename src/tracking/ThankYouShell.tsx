@@ -1,147 +1,164 @@
 /**
- * Customer branded thank-you after collected (plan §2.5.1 / §2.8).
- * Apple-style handwriting write-on via SVG stroke-dashoffset (customer view only).
+ * Customer branded thank-you after collected (plan section 2.5.1 / 2.8).
  * Store scanner must NOT reuse this component (simple success only).
+ *
+ * Peak sequence (AGENT-UX-04), once per mount, peak first and invite after:
+ *   1. the final stepper step fills (first-load build-up),
+ *   2. a short beat,
+ *   3. the cursive “Thank you” headline writes on (left-to-right reveal),
+ *   4. one foil sheen pass across the card,
+ *   5. onPeakComplete fires about 600ms later so the signup card can slide up.
+ * A tap anywhere on the card skips straight to the end state. Reduced motion
+ * skips the sequence entirely (headline is static).
  */
 
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { BrandLogo } from "../components/BrandLogo";
+import { FoilSheen, useLatest, useMotionPreference } from "../components/motion";
 import { CY_BRAND } from "./brand";
+import { STEPPER_FIRST_LOAD_MS, StatusStepper } from "./StatusStepper";
+
+/** Pause between the stepper finishing and the headline appearing. */
+const BEAT_AFTER_STEPPER_MS = 400;
+/** Time for the cursive headline write-on before the sheen. */
+const HEADLINE_MS = 1100;
+/** Gap between the headline finishing and the signup card arriving. */
+const INVITE_DELAY_MS = 600;
+
+/** Great Vibes — loaded via Google Fonts in public/index.html. */
+const THANK_YOU_FONT_FAMILY = '"Great Vibes", cursive';
+
+/** Where the peak sequence currently is. */
+type PeakStage = "build" | "write" | "sheen" | "done";
 
 export interface ThankYouShellProps {
   orderCode: string;
   monthlyBatchCode: string;
+  /** Called once when the peak has finished (or was skipped), so the invite can appear. */
+  onPeakComplete?: () => void;
 }
 
 /**
  * Branded thank-you shell shown only on the customer tracking view after collect.
  */
 export function ThankYouShell(props: ThankYouShellProps): React.ReactElement {
-  const { orderCode, monthlyBatchCode } = props;
+  const { orderCode, monthlyBatchCode, onPeakComplete } = props;
+  const { reduced } = useMotionPreference();
+  const [stage, setStage] = useState<PeakStage>("build");
+  const [skipped, setSkipped] = useState<boolean>(false);
+  const [sheenCount, setSheenCount] = useState<number>(0);
+  const onPeakCompleteRef = useLatest(onPeakComplete);
+
+  // Timeline. Skipped or reduced motion: no timers, jump to the end state.
+  useEffect(() => {
+    if (reduced || skipped) {
+      setStage("done");
+      return undefined;
+    }
+    const writeAt = STEPPER_FIRST_LOAD_MS + BEAT_AFTER_STEPPER_MS;
+    const sheenAt = writeAt + HEADLINE_MS;
+    const doneAt = sheenAt + INVITE_DELAY_MS;
+    const timers = [
+      window.setTimeout(() => {
+        setStage("write");
+      }, writeAt),
+      window.setTimeout(() => {
+        setStage("sheen");
+        setSheenCount((previous) => previous + 1);
+      }, sheenAt),
+      window.setTimeout(() => {
+        setStage("done");
+      }, doneAt),
+    ];
+    return () => {
+      timers.forEach((timerId) => {
+        window.clearTimeout(timerId);
+      });
+    };
+  }, [reduced, skipped]);
+
+  // Tell the page the peak is over so the signup invite can arrive.
+  useEffect(() => {
+    if (stage === "done") {
+      onPeakCompleteRef.current?.();
+    }
+  }, [stage, onPeakCompleteRef]);
+
+  const showHeadline = reduced || skipped || stage !== "build";
+  const headlineStill = skipped || reduced;
 
   return (
-    <section
-      className="overflow-hidden rounded-3xl px-5 py-10 text-center sm:px-8"
-      style={{
-        background:
-          "linear-gradient(160deg, #FFFFFF 0%, rgba(162,156,187,0.22) 45%, rgba(125,120,163,0.18) 100%)",
-        border: "1px solid #D8D4E8",
-        fontFamily: "\"Outfit\", sans-serif",
-      }}
-      aria-live="polite"
-    >
-      <p
-        className="text-xs font-semibold uppercase tracking-[0.2em]"
-        style={{ color: CY_BRAND.brandDeep }}
+    <FoilSheen trigger={sheenCount} durationMs={800} className="rounded-3xl">
+      <section
+        className="overflow-hidden rounded-3xl px-5 py-10 text-center sm:px-8"
+        style={{
+          background:
+            "linear-gradient(160deg, #FFFFFF 0%, rgba(162,156,187,0.22) 45%, rgba(125,120,163,0.18) 100%)",
+          border: "1px solid #D8D4E8",
+          fontFamily: "\"Outfit\", sans-serif",
+        }}
+        aria-live="polite"
+        // Any touch skips the sequence; it never blocks a tap on anything.
+        onPointerDown={() => {
+          if (stage !== "done") {
+            setSkipped(true);
+          }
+        }}
       >
-        CY Collects
-      </p>
+        <BrandLogo size="sm" />
 
-      <div className="mx-auto mt-6 max-w-md">
-        <HandwritingThankYou />
-      </div>
+        <StatusStepper
+          status="collected"
+          showUpdated={false}
+          className="-mx-2 mt-5 sm:mx-auto sm:max-w-sm"
+        />
 
-      <p className="mt-4 text-base sm:text-lg" style={{ color: CY_BRAND.ink }}>
-        Thanks for collecting with CY Collects.
-      </p>
-      <p className="mt-2 text-sm" style={{ color: CY_BRAND.muted }}>
-        Order{" "}
-        <span className="font-mono font-semibold" style={{ color: CY_BRAND.brandDeep }}>
-          {orderCode}
-        </span>
-        {" · "}
-        Batch{" "}
-        <span className="font-mono font-semibold" style={{ color: CY_BRAND.brandDeep }}>
-          {monthlyBatchCode}
-        </span>
-      </p>
-    </section>
+        {/* Reserved height so the card does not jump when the headline mounts. */}
+        <div className="mx-auto mt-2 flex h-[3.25rem] max-w-md items-center justify-center sm:h-[3.75rem]">
+          {showHeadline ? (
+            <CursiveThankYou still={headlineStill} />
+          ) : null}
+        </div>
+
+        <p className="mt-4 text-base sm:text-lg" style={{ color: CY_BRAND.ink }}>
+          Thanks for collecting with CY Collects.
+        </p>
+        <p className="mt-2 text-sm" style={{ color: CY_BRAND.muted }}>
+          Order{" "}
+          <span className="font-mono font-semibold" style={{ color: CY_BRAND.brandDeep }}>
+            {orderCode}
+          </span>
+          {" · "}
+          Batch{" "}
+          <span className="font-mono font-semibold" style={{ color: CY_BRAND.brandDeep }}>
+            {monthlyBatchCode}
+          </span>
+        </p>
+      </section>
+    </FoilSheen>
   );
 }
 
-/**
- * SVG stroke write-on “Thank you” — staggered path animation (not static text).
- */
-function HandwritingThankYou(): React.ReactElement {
+interface CursiveThankYouProps {
+  /** When true the headline is shown at once (skip or reduced motion). */
+  still: boolean;
+}
+
+/** “Thank you” as real cursive type, not SVG sketch paths. */
+function CursiveThankYou(props: CursiveThankYouProps): React.ReactElement {
+  const { still } = props;
   return (
-    <svg
-      viewBox="0 0 360 88"
-      className="mx-auto h-16 w-full max-w-sm sm:h-20"
-      role="img"
-      aria-label="Thank you"
+    <p
+      className={[
+        "text-[2.75rem] leading-none sm:text-[3.25rem]",
+        still ? "" : "cy-thankyou-cursive-write",
+      ].join(" ")}
+      style={{
+        fontFamily: THANK_YOU_FONT_FAMILY,
+        color: CY_BRAND.brandDeep,
+      }}
     >
-      {/* Soft under-glow path that fills after the stroke writes on */}
-      <g
-        fill="none"
-        stroke={CY_BRAND.brandDeep}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        {/* T */}
-        <path
-          className="cy-thankyou-stroke cy-thankyou-stroke--1"
-          pathLength={1}
-          strokeWidth="3.2"
-          d="M28 28 C42 22, 58 24, 72 26"
-        />
-        <path
-          className="cy-thankyou-stroke cy-thankyou-stroke--2"
-          pathLength={1}
-          strokeWidth="3.2"
-          d="M48 24 C46 38, 44 52, 42 68"
-        />
-        {/* h */}
-        <path
-          className="cy-thankyou-stroke cy-thankyou-stroke--3"
-          pathLength={1}
-          strokeWidth="3"
-          d="M78 18 C76 36, 74 52, 78 68 C86 52, 98 46, 108 58 C112 64, 110 68, 106 70"
-        />
-        {/* a */}
-        <path
-          className="cy-thankyou-stroke cy-thankyou-stroke--4"
-          pathLength={1}
-          strokeWidth="3"
-          d="M128 54 C132 42, 148 40, 154 52 C158 62, 148 72, 136 68 C128 64, 126 56, 132 50"
-        />
-        {/* n */}
-        <path
-          className="cy-thankyou-stroke cy-thankyou-stroke--5"
-          pathLength={1}
-          strokeWidth="3"
-          d="M168 70 C170 56, 172 48, 174 42 C178 50, 190 48, 196 58 C198 64, 198 70, 198 70"
-        />
-        {/* k */}
-        <path
-          className="cy-thankyou-stroke cy-thankyou-stroke--6"
-          pathLength={1}
-          strokeWidth="3"
-          d="M214 16 C212 36, 210 52, 212 70 M212 48 C220 42, 230 40, 236 48 C228 52, 220 58, 214 66"
-        />
-        {/* y */}
-        <path
-          className="cy-thankyou-stroke cy-thankyou-stroke--7"
-          pathLength={1}
-          strokeWidth="3"
-          d="M258 44 C262 52, 268 62, 270 72 C272 82, 266 86, 260 84 M286 44 C278 54, 272 64, 270 72"
-        />
-        {/* o */}
-        <path
-          className="cy-thankyou-stroke cy-thankyou-stroke--8"
-          pathLength={1}
-          strokeWidth="3"
-          d="M304 56 C308 44, 324 42, 328 54 C332 66, 318 74, 308 68 C302 64, 302 58, 304 56"
-        />
-        {/* u */}
-        <path
-          className="cy-thankyou-stroke cy-thankyou-stroke--9"
-          pathLength={1}
-          strokeWidth="3"
-          d="M338 46 C336 56, 336 66, 344 70 C352 66, 354 56, 352 46 M352 46 C354 56, 356 66, 358 70"
-        />
-      </g>
-      {/* Accessible fallback text for screen readers already via aria-label;
-          visually hidden title for older AT */}
-      <title>Thank you</title>
-    </svg>
+      Thank you
+    </p>
   );
 }
