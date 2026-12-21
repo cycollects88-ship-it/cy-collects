@@ -105,7 +105,7 @@ export function ThankYouShell(props: ThankYouShellProps): React.ReactElement {
           }
         }}
       >
-        <BrandLogo size="sm" />
+        <BrandLogo size="sm" surface="light" />
 
         <StatusStepper
           status="collected"

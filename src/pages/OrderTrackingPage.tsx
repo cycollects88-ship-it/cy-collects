@@ -228,7 +228,7 @@ export default function OrderTrackingPage(): React.ReactElement {
       <header className="border-b border-[#E4E0F0] bg-white/80 backdrop-blur">
         <div className="mx-auto flex max-w-lg items-center justify-between gap-3 px-4 py-3">
           <div className="min-w-0">
-            <BrandLogo size="sm" />
+            <BrandLogo size="sm" surface="light" />
             <p className="mt-1 text-xs" style={{ color: CY_BRAND.muted }}>
               Order tracking
             </p>
@@ -475,7 +475,7 @@ function TrackingContent(props: TrackingContentProps): React.ReactElement {
           className="relative rounded-2xl border bg-white px-5 py-6 shadow-sm"
           style={{ borderColor: "#E4E0F0" }}
         >
-          <BrandLogo size="xs" />
+          <BrandLogo size="xs" surface="light" />
           <h1
             className="mt-2 text-3xl font-bold tracking-tight"
             style={{ fontFamily: "\"Syne\", sans-serif", color: CY_BRAND.ink }}

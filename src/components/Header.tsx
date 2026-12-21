@@ -114,7 +114,7 @@ const Header: React.FC = () => {
             aria-label="CY Collects home"
             className="order-1 flex min-h-touch min-w-0 shrink-0 items-center pl-1 md:pl-0"
           >
-            <BrandLogo size="sm" className="sm:h-9 sm:px-2.5 sm:rounded-lg" />
+            <BrandLogo size="sm" className="sm:h-8" />
           </Link>
 
           {/* User Actions */}

@@ -66,9 +66,9 @@
   flex: 0 0 auto;
   min-width: 0;
   margin: 0;
-  padding: 0.15rem 0.35rem;
+  padding: 0.15rem 0.4rem;
   border-radius: 4px;
-  background: #19112a;
+  background: #5f5a86;
 }
 
 .order-sticker__brand-img {

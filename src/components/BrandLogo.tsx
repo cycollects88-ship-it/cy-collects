@@ -1,39 +1,55 @@
 import React from "react";
 
 export type BrandLogoSize = "xs" | "sm" | "md" | "lg";
+export type BrandLogoSurface = "dark" | "light";
 
 export interface BrandLogoProps {
   /** Visual size preset. */
   size?: BrandLogoSize;
-  /** Extra classes on the outer frame. */
+  /**
+   * Background surface the logo sits on:
+   * - "dark" (default): transparent background for purple/dark headers and footers
+   * - "light": subtle brand-purple backing so white lettering stays legible on white cards
+   */
+  surface?: BrandLogoSurface;
+  /** Extra classes on the outer wrapper. */
   className?: string;
   /** Screen-reader alt text (defaults to "CY Collects"). */
   alt?: string;
 }
 
-const SIZE_CLASSES: Record<BrandLogoSize, string> = {
-  xs: "h-6 px-1.5 py-0.5 rounded",
-  sm: "h-8 px-2 py-1 rounded-md",
-  md: "h-9 px-2.5 py-1 rounded-lg",
-  lg: "h-11 px-3 py-1.5 rounded-lg",
+const DARK_SIZE_CLASSES: Record<BrandLogoSize, string> = {
+  xs: "h-5",
+  sm: "h-7",
+  md: "h-8",
+  lg: "h-10",
+};
+
+const LIGHT_SIZE_CLASSES: Record<BrandLogoSize, string> = {
+  xs: "h-6 px-2 py-0.5 rounded-md bg-[#7D78A3]",
+  sm: "h-8 px-2.5 py-1 rounded-lg bg-[#7D78A3]",
+  md: "h-9 px-3 py-1.5 rounded-lg bg-[#7D78A3]",
+  lg: "h-11 px-3.5 py-2 rounded-xl bg-[#7D78A3]",
 };
 
 /**
- * Approved CY Collects wordmark (CY C[ghost]LLECTS) on its native deep-violet ground
- * so the purple lettering and ghost glow hold crisp contrast on both light and dark chrome.
+ * Approved CY Collects wordmark (CY C[ghost]LLECTS) with transparent background.
  */
 export const BrandLogo: React.FC<BrandLogoProps> = ({
   size = "md",
+  surface = "dark",
   className = "",
   alt = "CY Collects",
 }) => {
   const logoSrc = `${process.env.PUBLIC_URL || ""}/cy-collects-logo.png`;
+  const sizeClass =
+    surface === "light" ? LIGHT_SIZE_CLASSES[size] : DARK_SIZE_CLASSES[size];
 
   return (
     <span
       className={[
-        "inline-flex shrink-0 items-center justify-center bg-[#19112A] ring-1 ring-white/10",
-        SIZE_CLASSES[size],
+        "inline-flex shrink-0 items-center justify-center",
+        sizeClass,
         className,
       ]
         .filter((part) => part.length > 0)
