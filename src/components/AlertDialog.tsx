@@ -1,5 +1,12 @@
 import React from "react";
 import { createPortal } from "react-dom";
+import { AdminModalCloseButton } from "./AdminModalCloseButton";
+import {
+  ADMIN_DIALOG_OVERLAY_WRAPPER_CLASS,
+  ADMIN_DIALOG_PANEL_CLASS,
+  ADMIN_MODAL_HEADER_ROW_WITH_BODY_CLASS,
+  ADMIN_MODAL_HEADER_TITLE_BLOCK_CLASS,
+} from "./adminModalLayout";
 
 interface AlertDialogProps {
   isOpen: boolean;
@@ -70,20 +77,23 @@ const AlertDialog: React.FC<AlertDialogProps> = ({
       />
       
       {/* Modal */}
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div className="bg-white rounded-xl shadow-2xl max-w-md w-full transform transition-all">
+      <div className={ADMIN_DIALOG_OVERLAY_WRAPPER_CLASS}>
+        <div className={ADMIN_DIALOG_PANEL_CLASS}>
           {/* Content */}
           <div className="px-6 pt-6 pb-4">
-            <div className="flex items-start">
-              <div className={`flex-shrink-0 w-10 h-10 rounded-full ${config.bgColor} flex items-center justify-center`}>
-                <svg className={`w-6 h-6 ${config.iconColor}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  {config.icon}
-                </svg>
+            <div className={ADMIN_MODAL_HEADER_ROW_WITH_BODY_CLASS}>
+              <div className="flex min-w-0 flex-1 items-start gap-4">
+                <div className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full ${config.bgColor}`}>
+                  <svg className={`h-6 w-6 ${config.iconColor}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    {config.icon}
+                  </svg>
+                </div>
+                <div className={ADMIN_MODAL_HEADER_TITLE_BLOCK_CLASS}>
+                  <h3 className="text-lg font-semibold text-gray-900">{title}</h3>
+                  <p className="mt-2 text-sm text-gray-600">{message}</p>
+                </div>
               </div>
-              <div className="ml-4">
-                <h3 className="text-lg font-semibold text-gray-900">{title}</h3>
-                <p className="mt-2 text-sm text-gray-600">{message}</p>
-              </div>
+              <AdminModalCloseButton onClose={onClose} variant="onWhite" />
             </div>
           </div>
 

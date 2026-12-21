@@ -8,12 +8,12 @@ import React, {
 } from "react";
 import { supabase } from "../utils/supabase-client";
 import { Database } from "../database.types";
+import { isMissingDeletedAtColumn, rowIsVisible } from "../utils/softDeleteFetch";
 
 export type Product = Database["public"]["Tables"]["products"]["Row"];
 export type ProductInsert = Database["public"]["Tables"]["products"]["Insert"];
 export type ProductUpdate = Database["public"]["Tables"]["products"]["Update"];
 
-// Extended type for products with category information
 export type ProductWithCategory = Product & {
   category?: Database["public"]["Tables"]["categories"]["Row"] | null;
 };
@@ -33,6 +33,19 @@ interface ProductContextProps {
 
 const ProductContext = createContext<ProductContextProps | undefined>(undefined);
 
+function isProductRow(value: Record<string, unknown>): value is Product {
+  return typeof value.id === "string";
+}
+
+function stripJoinedCategory(row: ProductWithCategory): Product {
+  const { category: _category, ...product } = row;
+  return product;
+}
+
+function isProductVisible(product: Product): boolean {
+  return product.deleted_at === null || product.deleted_at === undefined;
+}
+
 /**
  * ProductProvider component that manages product state and provides product-related functions
  */
@@ -45,22 +58,39 @@ export function ProductProvider({ children }: { children: ReactNode }) {
     const fetchProducts = async () => {
       try {
         setLoading(true);
-        
-        const { data, error } = await supabase
+
+        let { data, error } = await supabase
           .from("products")
           .select(`
             *,
             category:categories(*)
           `)
+          .is("deleted_at", null)
           .order("created_at", { ascending: false });
+
+        if (isMissingDeletedAtColumn(error)) {
+          const fallback = await supabase
+            .from("products")
+            .select(`
+              *,
+              category:categories(*)
+            `)
+            .order("created_at", { ascending: false });
+          data = fallback.data;
+          error = fallback.error;
+          if (data) {
+            data = data.filter(rowIsVisible);
+          }
+        }
 
         if (error) {
           console.error("ProductContext - Error fetching products:", error);
           setProducts([]);
           setProductsWithCategory([]);
         } else {
-          setProducts(data || []);
-          setProductsWithCategory(data || []);
+          const rows = (data || []) as ProductWithCategory[];
+          setProductsWithCategory(rows);
+          setProducts(rows.map(stripJoinedCategory));
         }
       } catch (error) {
         console.error("ProductContext - Exception fetching products:", error);
@@ -73,22 +103,22 @@ export function ProductProvider({ children }: { children: ReactNode }) {
 
     fetchProducts();
 
-    // Set up real-time subscription for product changes
     const subscription = supabase
       .channel("products-changes")
       .on(
         "postgres_changes",
-        { 
-          event: "*", 
-          schema: "public", 
-          table: "products"
+        {
+          event: "*",
+          schema: "public",
+          table: "products",
         },
         async (payload) => {
-          if (payload.eventType === "INSERT" && payload.new) {
-            const newProduct = payload.new as Product;
-            setProducts(prev => [newProduct, ...prev]);
-            
-            // Fetch category for the new product
+          if (payload.eventType === "INSERT" && payload.new && isProductRow(payload.new)) {
+            const newProduct = payload.new;
+            if (!isProductVisible(newProduct)) {
+              return;
+            }
+
             let categoryData: Database["public"]["Tables"]["categories"]["Row"] | null = null;
             if (newProduct.category_id) {
               const { data } = await supabase
@@ -98,47 +128,54 @@ export function ProductProvider({ children }: { children: ReactNode }) {
                 .single();
               categoryData = data;
             }
-            
-            setProductsWithCategory(prev => [{
-              ...newProduct,
-              category: categoryData
-            }, ...prev]);
-          } else if (payload.eventType === "UPDATE" && payload.new) {
-            const updatedProduct = payload.new as Product;
-            setProducts(prev => prev.map(product => 
-              product.id === updatedProduct.id ? updatedProduct : product
-            ));
-            
-            // Update products with category
-            setProductsWithCategory(prev => prev.map(product => 
-              product.id === updatedProduct.id ? {
-                ...updatedProduct,
-                category: product.category
-              } : product
-            ));
-          } else if (payload.eventType === "DELETE" && payload.old) {
-            setProducts(prev => prev.filter(product => product.id !== payload.old.id));
-            setProductsWithCategory(prev => prev.filter(product => product.id !== payload.old.id));
+
+            setProducts((prev) => [newProduct, ...prev]);
+            setProductsWithCategory((prev) => [
+              { ...newProduct, category: categoryData },
+              ...prev,
+            ]);
+          } else if (payload.eventType === "UPDATE" && payload.new && isProductRow(payload.new)) {
+            const updatedProduct = payload.new;
+            if (!isProductVisible(updatedProduct)) {
+              setProducts((prev) => prev.filter((product) => product.id !== updatedProduct.id));
+              setProductsWithCategory((prev) =>
+                prev.filter((product) => product.id !== updatedProduct.id)
+              );
+              return;
+            }
+
+            setProducts((prev) =>
+              prev.map((product) =>
+                product.id === updatedProduct.id ? updatedProduct : product
+              )
+            );
+            setProductsWithCategory((prev) =>
+              prev.map((product) =>
+                product.id === updatedProduct.id
+                  ? { ...updatedProduct, category: product.category }
+                  : product
+              )
+            );
+          } else if (payload.eventType === "DELETE" && payload.old && isProductRow(payload.old)) {
+            setProducts((prev) => prev.filter((product) => product.id !== payload.old.id));
+            setProductsWithCategory((prev) =>
+              prev.filter((product) => product.id !== payload.old.id)
+            );
           }
         }
       )
       .subscribe();
 
     return () => {
-      subscription.unsubscribe().catch((error: any) => {
+      subscription.unsubscribe().catch((error: unknown) => {
         console.error("ProductContext - Error unsubscribing:", error);
       });
     };
   }, []);
 
-  /**
-   * Create a new product
-   */
   const createProduct = useCallback(async (product: ProductInsert): Promise<boolean> => {
     try {
-      const { error } = await supabase
-        .from("products")
-        .insert([product]);
+      const { error } = await supabase.from("products").insert([product]);
 
       if (error) {
         console.error("ProductContext - Error creating product:", error);
@@ -153,84 +190,86 @@ export function ProductProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  /**
-   * Update a product
-   */
-  const updateProduct = useCallback(async (productId: string, updates: ProductUpdate): Promise<boolean> => {
-    try {
-      const { error } = await supabase
-        .from("products")
-        .update(updates)
-        .eq("id", productId);
+  const updateProduct = useCallback(
+    async (productId: string, updates: ProductUpdate): Promise<boolean> => {
+      try {
+        const { error } = await supabase.from("products").update(updates).eq("id", productId);
 
-      if (error) {
-        console.error("ProductContext - Error updating product:", error);
+        if (error) {
+          console.error("ProductContext - Error updating product:", error);
+          return false;
+        }
+
+        console.log("ProductContext - Successfully updated product");
+        return true;
+      } catch (error) {
+        console.error("ProductContext - Exception updating product:", error);
         return false;
       }
-
-      console.log("ProductContext - Successfully updated product");
-      return true;
-    } catch (error) {
-      console.error("ProductContext - Exception updating product:", error);
-      return false;
-    }
-  }, []);
+    },
+    []
+  );
 
   /**
-   * Delete a product
+   * Soft-delete a product (sets deleted_at). Cart rows are left intact.
    */
   const deleteProduct = useCallback(async (productId: string): Promise<boolean> => {
     try {
       const { error } = await supabase
         .from("products")
-        .delete()
-        .eq("id", productId);
+        .update({ deleted_at: new Date().toISOString() })
+        .eq("id", productId)
+        .is("deleted_at", null);
 
       if (error) {
-        console.error("ProductContext - Error deleting product:", error);
+        console.error("ProductContext - Error hiding product:", error);
         return false;
       }
 
-      console.log("ProductContext - Successfully deleted product");
+      setProducts((prev) => prev.filter((product) => product.id !== productId));
+      setProductsWithCategory((prev) =>
+        prev.filter((product) => product.id !== productId)
+      );
+      console.log("ProductContext - Successfully hid product");
       return true;
     } catch (error) {
-      console.error("ProductContext - Exception deleting product:", error);
+      console.error("ProductContext - Exception hiding product:", error);
       return false;
     }
   }, []);
 
-  /**
-   * Get product by ID
-   */
-  const getProductById = useCallback((productId: string): Product | undefined => {
-    return products.find(product => product.id === productId);
-  }, [products]);
+  const getProductById = useCallback(
+    (productId: string): Product | undefined => {
+      return products.find((product) => product.id === productId);
+    },
+    [products]
+  );
 
-  /**
-   * Get products by category
-   */
-  const getProductsByCategory = useCallback((categoryId: string): Product[] => {
-    return products.filter(product => product.category_id === categoryId);
-  }, [products]);
+  const getProductsByCategory = useCallback(
+    (categoryId: string): Product[] => {
+      return products.filter((product) => product.category_id === categoryId);
+    },
+    [products]
+  );
 
-  /**
-   * Get products by condition
-   */
-  const getProductsByCondition = useCallback((condition: string): Product[] => {
-    return products.filter(product => product.condition === condition);
-  }, [products]);
+  const getProductsByCondition = useCallback(
+    (condition: string): Product[] => {
+      return products.filter((product) => product.condition === condition);
+    },
+    [products]
+  );
 
-  /**
-   * Search products by name
-   */
-  const searchProducts = useCallback((query: string): Product[] => {
-    if (!query.trim()) return products;
-    
-    const lowercaseQuery = query.toLowerCase();
-    return products.filter(product => 
-      product.name?.toLowerCase().includes(lowercaseQuery)
-    );
-  }, [products]);
+  const searchProducts = useCallback(
+    (query: string): Product[] => {
+      if (!query.trim()) return products;
+
+      const lowercaseQuery = query.toLowerCase();
+      return products.filter((product) =>
+        product.name?.toLowerCase().includes(lowercaseQuery)
+      );
+    },
+    [products]
+  );
 
   const value: ProductContextProps = {
     loading,
@@ -245,11 +284,7 @@ export function ProductProvider({ children }: { children: ReactNode }) {
     searchProducts,
   };
 
-  return (
-    <ProductContext.Provider value={value}>
-      {children}
-    </ProductContext.Provider>
-  );
+  return <ProductContext.Provider value={value}>{children}</ProductContext.Provider>;
 }
 
 /**

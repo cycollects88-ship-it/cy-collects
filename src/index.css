@@ -3,38 +3,182 @@
 @tailwind utilities;
 
 /*
- * Customer thank-you handwriting write-on (AGENT-08).
- * Paths use pathLength="1" so dasharray/offset stay unitless 0→1.
+ * Customer thank-you cursive headline (collected /o/:code peak).
+ * Left-to-right clip-path reveal reads as Great Vibes “being written”.
+ * Reduced motion: static headline (no wipe).
  */
-@keyframes cy-thankyou-write {
-  from {
-    stroke-dashoffset: 1;
+@keyframes cy-thankyou-cursive-write {
+  0% {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.72;
   }
-  to {
-    stroke-dashoffset: 0;
+  12% {
+    opacity: 0.92;
+  }
+  100% {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
   }
 }
 
-.cy-thankyou-stroke {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: cy-thankyou-write 0.55s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+.cy-thankyou-cursive-write {
+  display: inline-block;
+  clip-path: inset(0 100% 0 0);
+  opacity: 0.72;
+  animation: cy-thankyou-cursive-write 1.1s cubic-bezier(0.33, 0.12, 0.28, 1) forwards;
 }
-
-.cy-thankyou-stroke--1 { animation-delay: 0.08s; }
-.cy-thankyou-stroke--2 { animation-delay: 0.22s; }
-.cy-thankyou-stroke--3 { animation-delay: 0.36s; }
-.cy-thankyou-stroke--4 { animation-delay: 0.52s; }
-.cy-thankyou-stroke--5 { animation-delay: 0.66s; }
-.cy-thankyou-stroke--6 { animation-delay: 0.8s; }
-.cy-thankyou-stroke--7 { animation-delay: 1.02s; }
-.cy-thankyou-stroke--8 { animation-delay: 1.2s; }
-.cy-thankyou-stroke--9 { animation-delay: 1.36s; }
 
 @media (prefers-reduced-motion: reduce) {
-  .cy-thankyou-stroke {
+  .cy-thankyou-cursive-write {
     animation: none;
-    stroke-dashoffset: 0;
+    clip-path: none;
+    opacity: 1;
+  }
+}
+
+/*
+ * Alive kit (AGENT-UX-01): press response, skeleton shimmer, foil sheen,
+ * live cues, arrival wash. Components live in src/components/motion.
+ * Rules: animate transform and opacity only; every loop is capped; every
+ * animation has a static twin in the reduced-motion block below.
+ * Brand purple #7D78A3 = rgb(125, 120, 163); soft #A29CBB = rgb(162, 156, 187).
+ */
+
+/* Press response: scale ~0.97 and a slightly darker fill within ~80ms. */
+.cy-press {
+  transition: transform 80ms ease-out, filter 80ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.cy-press:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: scale(0.97);
+  filter: brightness(0.94);
+}
+
+/* Skeleton: soft box with one shimmer pass looping while content loads. */
+.cy-skeleton {
+  position: relative;
+  overflow: hidden;
+}
+.cy-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.6), transparent);
+  animation: cy-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes cy-shimmer {
+  to { transform: translateX(100%); }
+}
+
+/* Foil sheen: ONE diagonal highlight pass (never loops). Inline style sets the duration. */
+.cy-foil-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform: translateX(-120%);
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.6) 50%, transparent 65%);
+  animation: cy-foil-sheen 700ms ease-out 1 forwards;
+}
+@keyframes cy-foil-sheen {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(120%); }
+}
+
+/*
+ * Scan sweep live cue: the element's bottom edge draws the line, so
+ * translateY(-100% -> 0) moves the line from top to bottom of the host.
+ * Iteration count and duration are set inline (capped at ~10 cycles).
+ */
+.cy-scan-sweep {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform: translateY(-100%);
+  background: linear-gradient(
+    to bottom,
+    rgba(125, 120, 163, 0) 0%,
+    rgba(125, 120, 163, 0) 80%,
+    rgba(125, 120, 163, 0.25) 96%,
+    rgba(162, 156, 187, 0.95) 100%
+  );
+  animation: cy-scan-sweep 1400ms ease-in-out 20 alternate;
+}
+@keyframes cy-scan-sweep {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(0); }
+}
+/* Stopped (touched or finished): rest as a faint line in the middle. */
+.cy-scan-sweep--still {
+  animation: none;
+  transform: translateY(-50%);
+  opacity: 0.5;
+}
+
+/* Breathing ring live cue: inherits the host's border radius; capped inline. */
+.cy-breathe {
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  pointer-events: none;
+  border: 2px solid rgba(125, 120, 163, 0.55);
+  animation: cy-breathe 2400ms ease-in-out 10;
+}
+@keyframes cy-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.55; }
+  50% { transform: scale(1.05); opacity: 0.15; }
+}
+/* Stopped (touched or finished): a faint static ring. */
+.cy-breathe--still {
+  animation: none;
+  transform: none;
+  opacity: 0.35;
+}
+
+/* Arrival wash: soft purple overlay that fades out once. Color is set inline. */
+.cy-arrival-wash {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  animation: cy-arrival-wash 1200ms ease-out 1 forwards;
+}
+@keyframes cy-arrival-wash {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* Reduced motion: static twins for every kit animation above. */
+@media (prefers-reduced-motion: reduce) {
+  .cy-press {
+    transition: none;
+  }
+  .cy-press:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: none; /* keep only the slight darkening */
+  }
+  .cy-skeleton::after {
+    animation: none;
+    display: none;
+  }
+  .cy-foil-sheen {
+    animation: none;
+    display: none;
+  }
+  .cy-scan-sweep {
+    animation: none;
+    transform: translateY(-50%);
+    opacity: 0.5;
+  }
+  .cy-breathe {
+    animation: none;
+    transform: none;
+    opacity: 0.35;
+  }
+  .cy-arrival-wash {
+    animation: none;
+    opacity: 1; /* static tint for the same window, then the element unmounts */
   }
 }
 

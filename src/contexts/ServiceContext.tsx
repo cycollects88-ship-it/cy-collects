@@ -38,10 +38,25 @@ export function ServiceProvider({ children }: { children: ReactNode }) {
       try {
         setLoading(true);
         
-        const { data, error } = await supabase
+        let { data, error } = await supabase
           .from("services")
           .select("*")
+          .is("deleted_at", null)
           .order("created_at", { ascending: false });
+
+        if (error?.code === "42703") {
+          const fallback = await supabase
+            .from("services")
+            .select("*")
+            .order("created_at", { ascending: false });
+          data = fallback.data;
+          error = fallback.error;
+          if (data) {
+            data = data.filter(
+              (row) => row.deleted_at === null || row.deleted_at === undefined
+            );
+          }
+        }
 
         if (error) {
           console.error("ServiceContext - Error fetching services:", error);
@@ -71,11 +86,19 @@ export function ServiceProvider({ children }: { children: ReactNode }) {
         },
         (payload) => {
           if (payload.eventType === "INSERT" && payload.new) {
-            setServices(prev => [payload.new as Service, ...prev]);
+            const inserted = payload.new as Service;
+            if (!inserted.deleted_at) {
+              setServices(prev => [inserted, ...prev]);
+            }
           } else if (payload.eventType === "UPDATE" && payload.new) {
-            setServices(prev => prev.map(service => 
-              service.id === payload.new.id ? payload.new as Service : service
-            ));
+            const updated = payload.new as Service;
+            if (updated.deleted_at) {
+              setServices(prev => prev.filter(service => service.id !== updated.id));
+            } else {
+              setServices(prev =>
+                prev.map(service => (service.id === updated.id ? updated : service))
+              );
+            }
           } else if (payload.eventType === "DELETE" && payload.old) {
             setServices(prev => prev.filter(service => service.id !== payload.old.id));
           }
@@ -136,24 +159,26 @@ export function ServiceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   /**
-   * Delete a service
+   * Soft-delete a service (sets deleted_at). Cart rows are left intact.
    */
   const deleteService = useCallback(async (serviceId: string): Promise<boolean> => {
     try {
       const { error } = await supabase
         .from("services")
-        .delete()
-        .eq("id", serviceId);
+        .update({ deleted_at: new Date().toISOString() })
+        .eq("id", serviceId)
+        .is("deleted_at", null);
 
       if (error) {
-        console.error("ServiceContext - Error deleting service:", error);
+        console.error("ServiceContext - Error hiding service:", error);
         return false;
       }
 
-      console.log("ServiceContext - Successfully deleted service");
+      setServices((prev) => prev.filter((service) => service.id !== serviceId));
+      console.log("ServiceContext - Successfully hid service");
       return true;
     } catch (error) {
-      console.error("ServiceContext - Exception deleting service:", error);
+      console.error("ServiceContext - Exception hiding service:", error);
       return false;
     }
   }, []);
