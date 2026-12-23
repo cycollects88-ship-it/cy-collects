@@ -12,8 +12,9 @@ Manages user authentication state and provides auth-related functions.
 **Features:**
 - User session management
 - Sign up, sign in, sign out
-- Password reset
+- Password reset (localhost returns to the local origin; other hosts use `https://www.cycollects.com/reset-password`)
 - Real-time auth state updates
+- Dashboard URL and email-template setup: [doc/SUPABASE_AUTH_EMAIL.md](../../doc/SUPABASE_AUTH_EMAIL.md)
 
 ### 2. CartContext
 Manages shopping cart state for the current user.

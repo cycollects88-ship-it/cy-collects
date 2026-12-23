@@ -24,7 +24,7 @@ export type MobileMenuSheetProps = {
   open: boolean;
   /** Called to close (backdrop tap, Escape, close button, or any item tap). */
   onClose: () => void;
-  /** Browse links: Home, Services, then categories. */
+  /** Browse links: Home, Grading, then categories. */
   items: MobileMenuItem[];
   /** True while categories are still loading (shows skeleton rows). */
   itemsLoading: boolean;
@@ -43,7 +43,7 @@ const ROW_CLASS =
 /**
  * Mobile browse menu (below md). A left sheet that slides in about 200ms with a
  * backdrop fade; rows settle with a 30ms stagger each time it opens. Lists Home,
- * Services, the active categories, and a Request a Card row. Any item tap closes it
+ * Grading, the active categories, and a Request a Card row. Any item tap closes it
  * with the same motion it opened with.
  *
  * Accessibility: role="dialog" aria-modal, Escape closes, Tab is trapped inside,

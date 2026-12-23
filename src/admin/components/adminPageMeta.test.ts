@@ -18,7 +18,7 @@ describe("resolveAdminPage", () => {
   it("maps the other sections, including Users", () => {
     expect(resolveAdminPage("/admin/settings").navId).toBe("settings");
     expect(resolveAdminPage("/admin/categories").navId).toBe("categories");
-    expect(resolveAdminPage("/admin/services").navId).toBe("services");
+    expect(resolveAdminPage("/admin/services")).toEqual({ navId: "services", title: "Grading" });
     expect(resolveAdminPage("/admin/users")).toEqual({ navId: "users", title: "Users" });
     expect(resolveAdminPage("/admin/want-to-buy")).toEqual({ navId: "want-to-buy", title: "Card requests" });
   });

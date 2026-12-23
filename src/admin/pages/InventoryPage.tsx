@@ -541,7 +541,10 @@ const InventoryPage: React.FC = () => {
                         {item.media_url_back && (
                           <div className="text-xs text-blue-600">Back</div>
                         )}
-                        {!item.media_url_front && !item.media_url_back && (
+                        {item.media_url_extra && (
+                          <div className="text-xs text-purple-600">Extra</div>
+                        )}
+                        {!item.media_url_front && !item.media_url_back && !item.media_url_extra && (
                           <div className="text-xs text-gray-400">No images</div>
                         )}
                       </div>
@@ -659,12 +662,15 @@ const InventoryModal: React.FC<InventoryModalProps> = ({
     category_id: item?.category_id || "",
     media_url_front: item?.media_url_front || "",
     media_url_back: item?.media_url_back || "",
+    media_url_extra: item?.media_url_extra || "",
   });
 
   const [frontImageFile, setFrontImageFile] = useState<File | null>(null);
   const [backImageFile, setBackImageFile] = useState<File | null>(null);
+  const [extraImageFile, setExtraImageFile] = useState<File | null>(null);
   const [frontImagePreview, setFrontImagePreview] = useState<string | null>(item?.media_url_front || null);
   const [backImagePreview, setBackImagePreview] = useState<string | null>(item?.media_url_back || null);
+  const [extraImagePreview, setExtraImagePreview] = useState<string | null>(item?.media_url_extra || null);
   const [uploadingImages, setUploadingImages] = useState<boolean>(false);
   const [showAlert, setShowAlert] = useState<{ isOpen: boolean; message: string }>({ isOpen: false, message: "" });
 
@@ -677,11 +683,14 @@ const InventoryModal: React.FC<InventoryModalProps> = ({
       category_id: item?.category_id || "",
       media_url_front: item?.media_url_front || "",
       media_url_back: item?.media_url_back || "",
+      media_url_extra: item?.media_url_extra || "",
     });
     setFrontImageFile(null);
     setBackImageFile(null);
+    setExtraImageFile(null);
     setFrontImagePreview(item?.media_url_front || null);
     setBackImagePreview(item?.media_url_back || null);
+    setExtraImagePreview(item?.media_url_extra || null);
   }, [item]);
 
   // Handle front image file selection
@@ -706,13 +715,32 @@ const InventoryModal: React.FC<InventoryModalProps> = ({
     }
   };
 
+  /**
+   * Stores the optional extra image and builds a local preview.
+   *
+   * @param e - File input change event.
+   */
+  const handleExtraImageChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setExtraImageFile(file);
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          setExtraImagePreview(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
     let finalFormData = { ...formData };
     
     // Upload images if new files are selected
-    if (frontImageFile || backImageFile) {
+    if (frontImageFile || backImageFile || extraImageFile) {
       setUploadingImages(true);
       
       try {
@@ -735,6 +763,18 @@ const InventoryModal: React.FC<InventoryModalProps> = ({
             finalFormData.media_url_back = backUrl;
           } else {
             setShowAlert({ isOpen: true, message: 'Failed to upload back image. Please try again.' });
+            setUploadingImages(false);
+            return;
+          }
+        }
+
+        // Upload the optional extra image if selected
+        if (extraImageFile) {
+          const extraUrl = await uploadImage(extraImageFile, "cards/extra");
+          if (extraUrl) {
+            finalFormData.media_url_extra = extraUrl;
+          } else {
+            setShowAlert({ isOpen: true, message: "Failed to upload extra image. Please try again." });
             setUploadingImages(false);
             return;
           }
@@ -876,7 +916,7 @@ const InventoryModal: React.FC<InventoryModalProps> = ({
               Card Images
             </h4>
             
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {/* Front Image Upload */}
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-3">
@@ -958,6 +998,50 @@ const InventoryModal: React.FC<InventoryModalProps> = ({
                         <div>
                           <p className="text-sm font-medium text-gray-700">Upload back image</p>
                           <p className="text-xs text-gray-500">PNG, JPG up to 10MB</p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Optional extra image for close-ups, certs, or other angles */}
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-3">
+                  Extra image (optional)
+                </label>
+                <div className="relative">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleExtraImageChange}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                  />
+                  <div className={`border-2 border-dashed rounded-2xl p-6 text-center transition-all duration-200 ${
+                    extraImagePreview
+                      ? "border-green-300 bg-green-50"
+                      : "border-gray-300 bg-gray-50 hover:border-[#7D78A3] hover:bg-[#7D78A3]/5"
+                  }`}>
+                    {extraImagePreview ? (
+                      <div className="space-y-3">
+                        <img
+                          src={extraImagePreview}
+                          alt="Extra preview"
+                          className="w-full h-32 object-cover rounded-xl mx-auto"
+                        />
+                        <p className="text-sm text-green-600 font-medium">Extra image selected</p>
+                        <p className="text-xs text-gray-500">Click to change</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="w-12 h-12 bg-gray-200 rounded-xl mx-auto flex items-center justify-center">
+                          <svg className="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                          </svg>
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium text-gray-700">Upload extra image</p>
+                          <p className="text-xs text-gray-500">Optional. PNG, JPG up to 10MB</p>
                         </div>
                       </div>
                     )}

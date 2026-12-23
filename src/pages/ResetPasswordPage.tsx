@@ -7,6 +7,12 @@ import {
 } from "../components/auth/authStyles";
 import InlineMessage from "../components/auth/InlineMessage";
 import PasswordStrengthMeter from "../components/auth/PasswordStrengthMeter";
+import {
+  getAuthCallbackLocation,
+  hasAuthCallbackError,
+  isPasswordRecoveryUrl,
+  releaseAuthCallbackSnapshotIfLeftResetPage,
+} from "../components/auth/recoveryLink";
 import { ButtonMorph, CheckDraw, FadeUp, Skeleton } from "../components/motion";
 import type { ButtonMorphState } from "../components/motion";
 import { useAuthContext } from "../contexts/AuthContext";
@@ -24,13 +30,18 @@ type ResetMode = "checking" | "request" | "recovery" | "done";
 /** Minimum password length (matches Register and Profile). */
 const MIN_PASSWORD_LENGTH = 6;
 
+/** Copy shown when a recovery link cannot be used. */
+const EXPIRED_LINK_MESSAGE =
+  "This reset link has expired or was already used. Request a new one below.";
+
 /**
- * True when the URL looks like a Supabase password recovery link.
- * Supabase appends `type=recovery` to the hash (or query) of the email link.
+ * True when the current URL is a recovery callback or an auth error from that callback.
+ *
+ * @returns Whether the page should start in the checking state.
  */
-function looksLikeRecoveryLink(): boolean {
-  const { hash, search } = globalThis.location;
-  return hash.includes("type=recovery") || search.includes("type=recovery");
+function shouldCheckRecoveryLink(): boolean {
+  const location = getAuthCallbackLocation();
+  return isPasswordRecoveryUrl(location) || hasAuthCallbackError(location);
 }
 
 /**
@@ -40,48 +51,42 @@ function looksLikeRecoveryLink(): boolean {
  * 1. Request: type your email, get a reset link.
  * 2. Recovery: arriving from that email link, a short form skeleton shows while the
  *    link is checked, then the new password form with a calm strength meter, then a
- *    success state that draws a check and focuses "Sign in".
+ *    success state that draws a check and focuses "Continue".
  *
- * NOTE: the recovery screens only appear if the route renders this page for a
- * signed-in recovery session. Today ProtectedRoute (requireAuth={false}) redirects
- * signed-in sessions away before this page mounts; see doc/handoffs/UX-02.md.
+ * The recovery email signs the user in. This route is intentionally not wrapped in
+ * the guest-only ProtectedRoute, otherwise that session would bounce them home
+ * before they could choose a new password.
  */
 const ResetPasswordPage: React.FC = () => {
-  const [mode, setMode] = useState<ResetMode>(() => (looksLikeRecoveryLink() ? "checking" : "request"));
+  const [mode, setMode] = useState<ResetMode>(() => (shouldCheckRecoveryLink() ? "checking" : "request"));
   const [email, setEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitState, setSubmitState] = useState<ButtonMorphState>("idle");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const signInLinkRef = useRef<HTMLAnchorElement>(null);
+  const continueLinkRef = useRef<HTMLAnchorElement>(null);
 
-  const { resetPassword, updatePassword } = useAuthContext();
+  const { resetPassword, updatePassword, session, loading: authLoading } = useAuthContext();
 
-  // Confirm a recovery link: wait for the session the link creates, or fall back.
+  // Drop the first-load URL snapshot only after the user leaves this route.
+  useEffect(() => {
+    return () => {
+      releaseAuthCallbackSnapshotIfLeftResetPage();
+    };
+  }, []);
+
+  // Confirm a recovery link: wait for auth to finish reading the URL, then decide.
   useEffect(() => {
     let cancelled = false;
 
     // Supabase announces a valid recovery link with this event.
     const { data } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY" && !cancelled) {
+        setError(null);
         setMode("recovery");
       }
     });
-
-    if (looksLikeRecoveryLink()) {
-      void supabase.auth.getSession().then(({ data: sessionData }) => {
-        if (cancelled) {
-          return;
-        }
-        if (sessionData.session !== null) {
-          setMode("recovery");
-        } else {
-          setError("This reset link has expired or was already used. Request a new one below.");
-          setMode("request");
-        }
-      });
-    }
 
     return () => {
       cancelled = true;
@@ -89,10 +94,43 @@ const ResetPasswordPage: React.FC = () => {
     };
   }, []);
 
-  // Success: put focus on the Sign in button so the next step is one tap or Enter.
+  useEffect(() => {
+    if (authLoading) {
+      return;
+    }
+    if (mode === "done" || mode === "recovery") {
+      return;
+    }
+
+    const location = getAuthCallbackLocation();
+
+    if (hasAuthCallbackError(location)) {
+      setError(EXPIRED_LINK_MESSAGE);
+      setMode("request");
+      return;
+    }
+
+    if (!isPasswordRecoveryUrl(location)) {
+      if (mode === "checking") {
+        setMode("request");
+      }
+      return;
+    }
+
+    if (session !== null) {
+      setError(null);
+      setMode("recovery");
+      return;
+    }
+
+    setError(EXPIRED_LINK_MESSAGE);
+    setMode("request");
+  }, [authLoading, mode, session]);
+
+  // Success: put focus on the Continue button so the next step is one tap or Enter.
   useEffect(() => {
     if (mode === "done") {
-      signInLinkRef.current?.focus();
+      continueLinkRef.current?.focus();
     }
   }, [mode]);
 
@@ -302,15 +340,15 @@ const ResetPasswordPage: React.FC = () => {
                 <CheckDraw size={32} strokeWidth={3} play />
               </span>
               <p role="status" className="mt-4 text-base font-medium text-gray-900">
-                Password updated - sign in
+                Password updated
               </p>
-              {/* One strong accent (ring) so the single next step stands out. */}
+              {/* Recovery already signed the user in, so Continue goes back to the shop. */}
               <Link
-                ref={signInLinkRef}
-                to="/login"
+                ref={continueLinkRef}
+                to="/"
                 className="cy-press mt-6 flex min-h-touch w-full items-center justify-center rounded-lg bg-cy-brand px-4 py-2.5 text-base font-semibold text-white ring-4 ring-cy-brand/30 hover:bg-cy-deep focus:outline-none focus-visible:ring-cy-brand/60"
               >
-                Sign in
+                Continue
               </Link>
             </div>
           </FadeUp>

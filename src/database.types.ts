@@ -88,6 +88,7 @@ export type Database = {
           deleted_at: string | null
           id: string
           media_url_back: string | null
+          media_url_extra: string | null
           media_url_front: string | null
           name: string | null
           price: number | null
@@ -99,6 +100,7 @@ export type Database = {
           deleted_at?: string | null
           id?: string
           media_url_back?: string | null
+          media_url_extra?: string | null
           media_url_front?: string | null
           name?: string | null
           price?: number | null
@@ -110,6 +112,7 @@ export type Database = {
           deleted_at?: string | null
           id?: string
           media_url_back?: string | null
+          media_url_extra?: string | null
           media_url_front?: string | null
           name?: string | null
           price?: number | null

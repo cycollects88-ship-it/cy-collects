@@ -87,7 +87,7 @@ const NAVIGATION_ITEMS: ReadonlyArray<AdminNavItem> = [
   },
   {
     id: "services",
-    label: "Services",
+    label: "Grading",
     path: "/admin/services",
     icon: (
       <svg className={ICON_CLASS} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">

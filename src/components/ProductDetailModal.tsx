@@ -107,6 +107,17 @@ const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     />
                   </div>
                 )}
+
+                {/* Extra Image (if available) */}
+                {product.media_url_extra && (
+                  <div className="aspect-[5/7] rounded-lg overflow-hidden bg-gray-100">
+                    <img
+                      src={product.media_url_extra}
+                      alt={`${product.name || "Product"} - Extra`}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Details Section */}

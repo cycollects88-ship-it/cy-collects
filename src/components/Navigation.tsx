@@ -7,7 +7,7 @@ import type { MobileMenuItem } from "./MobileMenuSheet";
 /**
  * Navigation component with comprehensive category menu.
  * From md up it is the horizontal link bar. Below md, "Browse Categories" opens a
- * real sheet (Home, Services, categories, Request a Card) that closes on navigate.
+ * real sheet (Home, Grading, categories, Request a Card) that closes on navigate.
  */
 const Navigation: React.FC = () => {
   const { categories, loading: categoriesLoading } = useCategoryContext();
@@ -34,7 +34,7 @@ const Navigation: React.FC = () => {
       categoryId: null,
     },
     {
-      label: "Services",
+      label: "Grading",
       href: "/services",
       categoryId: null,
     },

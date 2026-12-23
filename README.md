@@ -47,6 +47,10 @@ REACT_APP_SUPABASE_ANON_KEY=your_supabase_anon_key
    - Go to Settings > API
    - Copy the Project URL and anon/public key
 
+Optional: set `REACT_APP_PUBLIC_SITE_URL=https://www.cycollects.com` if you need to override the production origin used in password-reset emails. Localhost still returns to the local reset page.
+
+Password-reset **Site URL**, **Redirect URLs**, and the branded Reset Password email template are configured in the Supabase dashboard. See [doc/SUPABASE_AUTH_EMAIL.md](doc/SUPABASE_AUTH_EMAIL.md).
+
 ### Available Scripts
 
 - `npm start` - Runs the app in development mode

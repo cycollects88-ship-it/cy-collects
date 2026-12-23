@@ -28,7 +28,7 @@ export function buildWhatsAppOrderMessage(items: CartViewItem[], total: number):
   // Services
   const serviceItems = orderable.filter((item) => item.type === "service");
   if (serviceItems.length > 0) {
-    parts.push("*Services:*\n");
+    parts.push("*Grading:*\n");
     serviceItems.forEach((item, index) => {
       parts.push(`${index + 1}. ${item.name}\n`);
       parts.push(`   Price: BND $${item.price.toLocaleString()}\n\n`);

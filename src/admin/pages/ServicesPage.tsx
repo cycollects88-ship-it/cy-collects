@@ -166,7 +166,7 @@ const ServicesPage: React.FC = () => {
       setIsSubmitting(true);
       const success = await deleteService(deleteTargetId);
       if (!success) {
-        setShowAlert({ isOpen: true, title: "Error", message: "Failed to delete service. Please try again.", variant: "error" });
+        setShowAlert({ isOpen: true, title: "Error", message: "Failed to delete grading. Please try again.", variant: "error" });
       }
       setIsSubmitting(false);
       setShowConfirmDelete(false);
@@ -189,7 +189,7 @@ const ServicesPage: React.FC = () => {
         setShowModal(false);
         // Service will be updated in context automatically
       } else {
-        setShowAlert({ isOpen: true, title: "Error", message: "Failed to update service. Please try again.", variant: "error" });
+        setShowAlert({ isOpen: true, title: "Error", message: "Failed to update grading. Please try again.", variant: "error" });
       }
     } else {
       // Add new item
@@ -198,7 +198,7 @@ const ServicesPage: React.FC = () => {
         setShowModal(false);
         // Service will be added to context automatically
       } else {
-        setShowAlert({ isOpen: true, title: "Error", message: "Failed to create service. Please try again.", variant: "error" });
+        setShowAlert({ isOpen: true, title: "Error", message: "Failed to create grading. Please try again.", variant: "error" });
       }
     }
     
@@ -218,7 +218,7 @@ const ServicesPage: React.FC = () => {
         variants={itemVariants}
       >
         <AdminListSearchField
-          placeholder="Search services..."
+          placeholder="Search grading..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
         />
@@ -231,7 +231,7 @@ const ServicesPage: React.FC = () => {
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
           </svg>
-          <span>Add Service</span>
+          <span>Add Grading</span>
         </button>
       </motion.div>
 
@@ -252,7 +252,7 @@ const ServicesPage: React.FC = () => {
               </svg>
             </div>
             <div className="ml-4">
-              <p className="text-sm font-medium text-gray-600">Total Services</p>
+              <p className="text-sm font-medium text-gray-600">Total Grading</p>
               <p className="text-2xl font-bold text-gray-900">{services.length}</p>
             </div>
           </div>
@@ -304,7 +304,7 @@ const ServicesPage: React.FC = () => {
       >
         <div className="px-4 py-4 md:px-6 border-b border-gray-200">
           <h3 className="text-lg font-medium text-gray-900">
-            Services ({filteredItems.length})
+            Grading ({filteredItems.length})
           </h3>
         </div>
 
@@ -316,8 +316,8 @@ const ServicesPage: React.FC = () => {
           </div>
         ) : filteredItems.length === 0 ? (
           <div className="px-6 py-12 text-center text-gray-600">
-            <p className="text-lg font-medium text-gray-900">No services yet</p>
-            <p className="mt-2 text-sm">Add a service customers can book from the storefront.</p>
+            <p className="text-lg font-medium text-gray-900">No grading yet</p>
+            <p className="mt-2 text-sm">Add a grading option customers can book from the storefront.</p>
           </div>
         ) : (
           <>
@@ -327,16 +327,16 @@ const ServicesPage: React.FC = () => {
                 {item.media_url ? (
                   <img
                     src={item.media_url}
-                    alt={item.name || "Service"}
+                    alt={item.name || "Grading"}
                     className="h-14 w-14 shrink-0 rounded-lg object-cover"
                   />
                 ) : (
                   <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-[#7D78A3]/15 text-xs text-[#7D78A3]">
-                    Svc
+                    Grd
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-gray-900">{item.name || "Unnamed Service"}</p>
+                  <p className="truncate font-medium text-gray-900">{item.name || "Unnamed Grading"}</p>
                   <p className="text-sm text-gray-700">BND ${(item.price || 0).toLocaleString()}</p>
                   <p className="text-xs text-gray-500">
                     {new Date(item.created_at).toLocaleDateString()}
@@ -368,7 +368,7 @@ const ServicesPage: React.FC = () => {
               <thead className="bg-gray-50">
                 <tr>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Service
+                    Grading
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Price
@@ -391,7 +391,7 @@ const ServicesPage: React.FC = () => {
                             <img
                               className="h-12 w-12 rounded-lg object-cover"
                               src={item.media_url}
-                              alt={item.name || "Service"}
+                              alt={item.name || "Grading"}
                             />
                           ) : (
                             <div className="h-12 w-12 rounded-lg bg-gradient-to-br from-[#7D78A3] to-[#A29CBB] flex items-center justify-center">
@@ -403,7 +403,7 @@ const ServicesPage: React.FC = () => {
                           )}
                         </div>
                         <div className="ml-4">
-                          <div className="text-sm font-medium text-gray-900">{item.name || "Unnamed Service"}</div>
+                          <div className="text-sm font-medium text-gray-900">{item.name || "Unnamed Grading"}</div>
                         </div>
                       </div>
                     </td>
@@ -455,8 +455,8 @@ const ServicesPage: React.FC = () => {
       {/* Delete Confirmation Dialog */}
       <ConfirmDialog
         isOpen={showConfirmDelete}
-        title="Delete service?"
-        message="This deletes the service from your catalog. Shoppers with it in their cart will see it as no longer available."
+        title="Delete grading?"
+        message="This deletes the grading option from your catalog. Shoppers with it in their cart will see it as no longer available."
         confirmText="Delete"
         cancelText="Cancel"
         confirmVariant="danger"
@@ -483,7 +483,7 @@ const ServicesPage: React.FC = () => {
             <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
             </svg>
-            Add Service
+            Add Grading
           </button>
         </StickyActionBar>
       ) : null}
@@ -585,10 +585,10 @@ const ServiceModal: React.FC<ServiceModalProps> = ({ item, onSave, onClose, isSu
                 <div className="w-8 h-8 bg-white bg-opacity-20 rounded-lg flex items-center justify-center">
                   {item ? "✏️" : "➕"}
                 </div>
-                {item ? "Edit Service" : "Add New Service"}
+                {item ? "Edit Grading" : "Add New Grading"}
               </h3>
               <p className="text-white text-opacity-80 mt-2">
-                {item ? "Update your service details and image" : "Add a new service to your offerings"}
+                {item ? "Update your grading details and image" : "Add a new grading option to your offerings"}
               </p>
             </div>
             <AdminModalCloseButton
@@ -603,7 +603,7 @@ const ServiceModal: React.FC<ServiceModalProps> = ({ item, onSave, onClose, isSu
         <form onSubmit={handleSubmit} className="p-4 md:p-8 space-y-6">
           <div>
             <label className="block text-sm font-semibold text-gray-800 mb-3">
-              Service Name *
+              Grading Name *
             </label>
             <input
               type="text"
@@ -611,7 +611,7 @@ const ServiceModal: React.FC<ServiceModalProps> = ({ item, onSave, onClose, isSu
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               className="w-full px-4 py-3 text-base md:text-sm border-2 border-gray-200 rounded-xl focus:ring-4 focus:ring-[#7D78A3]/20 focus:border-[#7D78A3] transition-all duration-200 text-gray-800 placeholder-gray-400 min-h-touch"
-              placeholder="e.g., Card Authentication Service"
+              placeholder="e.g., Card Grading"
             />
           </div>
 
@@ -638,7 +638,7 @@ const ServiceModal: React.FC<ServiceModalProps> = ({ item, onSave, onClose, isSu
           <div className="space-y-4">
             <h4 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
               <span className="w-6 h-6 bg-[#7D78A3] rounded-lg flex items-center justify-center text-white text-sm">📷</span>
-              Service Image
+              Grading Image
             </h4>
             
             <div>
@@ -675,7 +675,7 @@ const ServiceModal: React.FC<ServiceModalProps> = ({ item, onSave, onClose, isSu
                         </svg>
                       </div>
                       <div>
-                        <p className="text-sm font-medium text-gray-700">Upload service image</p>
+                        <p className="text-sm font-medium text-gray-700">Upload grading image</p>
                         <p className="text-xs text-gray-500">PNG, JPG up to 10MB</p>
                       </div>
                     </div>
@@ -704,7 +704,7 @@ const ServiceModal: React.FC<ServiceModalProps> = ({ item, onSave, onClose, isSu
                 <div className="animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent"></div>
               )}
               <span>
-                {uploadingImage ? "Uploading Image..." : `${item ? "Update" : "Add"} Service`}
+                {uploadingImage ? "Uploading Image..." : `${item ? "Update" : "Add"} Grading`}
               </span>
               {!isSubmitting && !uploadingImage && (
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

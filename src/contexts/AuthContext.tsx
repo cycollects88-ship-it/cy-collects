@@ -9,6 +9,7 @@ import React, {
 import { supabase } from "../utils/supabase-client";
 import { User, Session, AuthError } from "@supabase/supabase-js";
 import { attachGuestOrdersByPhone } from "../ops/guestAttach";
+import { getPasswordResetRedirectUrl } from "../components/auth/passwordResetRedirect";
 
 /**
  * User metadata type for signup
@@ -189,10 +190,17 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   }, []);
 
+  /**
+   * Sends a password-reset email. Localhost returns to the local reset page;
+   * every other host returns to the public CY Collects site.
+   *
+   * @param email - Account email address.
+   * @returns Supabase auth error, if the request failed.
+   */
   const resetPassword = useCallback(async (email: string) => {
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${globalThis.location.origin}/reset-password`,
+        redirectTo: getPasswordResetRedirectUrl(),
       });
 
       if (error) {

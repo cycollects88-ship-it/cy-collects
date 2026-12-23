@@ -106,11 +106,8 @@ function AppContent() {
           </ProtectedRoute>
         } />
 
-        <Route path="/reset-password" element={
-          <ProtectedRoute requireAuth={false} redirectTo="/">
-            <ResetPasswordPage />
-          </ProtectedRoute>
-        } />
+        {/* Recovery links sign the user in; this page must stay visible so they can set a new password. */}
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
 
         {/* Admin routes - require authentication */}
         <Route path="/admin" element={

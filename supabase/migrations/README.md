@@ -27,3 +27,5 @@ AGENT-01 already extended `src/database.types.ts` (and synced root) to match thi
 ## Demo data (DEC26GAL)
 
 Idempotent demo seed for Chong Yao walkthroughs: `20261210000000_dec26gal_demo_seed.sql`. See `doc/handoffs/DEMO_MOCK_DATA.md`.
+
+To remove leftover mock ops data, paste `supabase/scripts/delete_demo_ops_data.sql` into the Supabase SQL Editor and Run.

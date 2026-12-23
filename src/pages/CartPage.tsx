@@ -103,7 +103,7 @@ const CartPage: React.FC = () => {
           type: "service",
           productId: null,
           serviceId: row.service_id,
-          name: unavailable ? "Service" : service.name || "Service",
+          name: unavailable ? "Grading" : service.name || "Grading",
           price: unavailable ? 0 : service.price || 0,
           amount: row.amount || 1,
           image: unavailable ? undefined : service.media_url || undefined,

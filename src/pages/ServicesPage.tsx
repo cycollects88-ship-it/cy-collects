@@ -13,10 +13,10 @@ const ServicesPage: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
           <div className="relative z-10 text-center text-white">
             <h1 className="text-4xl md:text-5xl font-bold mb-4">
-              Professional Pokemon Card Services
+              Professional Pokemon Card Grading
             </h1>
             <p className="text-xl text-white/90 max-w-3xl mx-auto">
-              Expert services to help you grade, authenticate, and maintain your valuable Pokemon card collection
+              Expert grading to help you grade, authenticate, and maintain your valuable Pokemon card collection
             </p>
           </div>
           
@@ -55,7 +55,7 @@ const ServicesPage: React.FC = () => {
               </div>
               <h3 className="text-xl font-semibold text-gray-900 mb-2">Fast Turnaround</h3>
               <p className="text-gray-600">
-                We understand the value of your time. Most services are completed within the estimated timeframe.
+                We understand the value of your time. Most grading is completed within the estimated timeframe.
               </p>
             </div>
 

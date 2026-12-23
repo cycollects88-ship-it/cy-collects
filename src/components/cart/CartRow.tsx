@@ -73,11 +73,11 @@ export function CartRow({ item, onQuantityChange, onRemove }: CartRowProps): Rea
                   <p className="mb-1 text-sm text-gray-500">
                     {item.type === "product"
                       ? "This item is no longer available. Remove it to continue."
-                      : "This service is no longer available. Remove it to continue."}
+                      : "This grading item is no longer available. Remove it to continue."}
                   </p>
                 ) : null}
                 <span className="inline-block rounded-full bg-gray-100 px-2 py-1 text-xs font-medium text-gray-800">
-                  {item.type === "product" ? "Product" : "Service"}
+                  {item.type === "product" ? "Product" : "Grading"}
                 </span>
               </div>
               {/* Remove: 44px square hit area (negative margin keeps the icon visually aligned) */}

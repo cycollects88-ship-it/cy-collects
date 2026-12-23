@@ -34,7 +34,7 @@ const ServiceGrid: React.FC = () => {
       setShowToast({
         message: user
           ? "Couldn't add that to your cart. Please try again."
-          : "Please log in to add services to your cart.",
+          : "Please log in to add grading to your cart.",
         type: "error",
       });
       return false;
@@ -49,13 +49,13 @@ const ServiceGrid: React.FC = () => {
         {/* Section Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-8 sm:mb-12">
           <div>
-            <h2 className="text-3xl font-bold text-gray-900 mb-2">Our Services</h2>
-            <p className="text-gray-600">Professional services for your Pokemon card needs</p>
+            <h2 className="text-3xl font-bold text-gray-900 mb-2">Grading</h2>
+            <p className="text-gray-600">Professional grading for your Pokemon card needs</p>
           </div>
         </div>
 
         {/* Services Grid: card-shaped skeletons instead of a lone spinner */}
-        {servicesLoading && <ServiceGridSkeleton label="Loading services" />}
+        {servicesLoading && <ServiceGridSkeleton label="Loading grading" />}
 
         {!servicesLoading && services.length === 0 && (
           <div className="text-center py-16">
@@ -63,7 +63,7 @@ const ServiceGrid: React.FC = () => {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
             </svg>
-            <p className="text-gray-500 text-lg">No services available at the moment</p>
+            <p className="text-gray-500 text-lg">No grading available at the moment</p>
           </div>
         )}
 
@@ -81,7 +81,7 @@ const ServiceGrid: React.FC = () => {
                   {service.media_url ? (
                     <img
                       src={service.media_url}
-                      alt={service.name || "Service"}
+                      alt={service.name || "Grading"}
                       loading="lazy"
                       decoding="async"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
@@ -99,7 +99,7 @@ const ServiceGrid: React.FC = () => {
                 {/* Service Info */}
                 <div className="p-6">
                   <h3 className="font-semibold text-gray-900 mb-3 text-lg min-h-[2rem]">
-                    {service.name || "Unnamed Service"}
+                    {service.name || "Unnamed Grading"}
                   </h3>
 
                   <div className="flex items-center justify-between mb-4">
@@ -109,7 +109,7 @@ const ServiceGrid: React.FC = () => {
                   </div>
 
                   <AddToCartButton
-                    idleLabel="Book Service"
+                    idleLabel="Book Grading"
                     busyLabel="Adding"
                     successLabel="Added"
                     onAdd={() => handleAddToCart(service.id)}

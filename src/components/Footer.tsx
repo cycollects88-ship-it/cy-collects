@@ -48,7 +48,7 @@ const Footer: React.FC = () => {
               <BrandLogo size="lg" surface="dark" />
             </Link>
             <p className="text-gray-400 mb-6 max-w-sm">
-              Your premier destination for authentic Pokemon trading cards and professional card services.
+              Your premier destination for authentic Pokemon trading cards and professional card grading.
             </p>
             
             {/* Social Links */}

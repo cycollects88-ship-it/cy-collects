@@ -263,7 +263,7 @@ const CategoriesPage: React.FC = () => {
           variants={itemVariants}
         >
           <p className="text-lg font-medium text-gray-900">No categories yet</p>
-          <p className="mt-2 text-sm">Add a category to organize inventory and services.</p>
+          <p className="mt-2 text-sm">Add a category to organize inventory and grading.</p>
         </motion.div>
       ) : (
         <motion.div 

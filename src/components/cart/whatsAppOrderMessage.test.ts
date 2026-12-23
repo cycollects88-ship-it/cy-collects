@@ -36,7 +36,7 @@ describe("buildWhatsAppOrderMessage", () => {
         "   Price: BND $1,200 each",
         "   Subtotal: BND $2,400",
         "",
-        "*Services:*",
+        "*Grading:*",
         "1. Grading",
         "   Price: BND $50",
         "",
@@ -50,6 +50,6 @@ describe("buildWhatsAppOrderMessage", () => {
   it("omits sections that have no lines", () => {
     const message = buildWhatsAppOrderMessage([service], 50);
     expect(message).not.toContain("*Products:*");
-    expect(message).toContain("*Services:*");
+    expect(message).toContain("*Grading:*");
   });
 });

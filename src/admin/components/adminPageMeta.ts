@@ -68,7 +68,7 @@ export function resolveAdminPage(pathname: string): AdminPageMeta {
     case "categories":
       return { navId: "categories", title: "Categories" };
     case "services":
-      return { navId: "services", title: "Services" };
+      return { navId: "services", title: "Grading" };
     case "users":
       return { navId: "users", title: "Users" };
     case "want-to-buy":
